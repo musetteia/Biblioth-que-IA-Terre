@@ -22,10 +22,21 @@ Le professeur propose et explique son choix en deux phrases. Vous acceptez ou vo
 « Je vous propose le parcours Vibecoder, en commençant par le socle commun C1, C2 et C4. Raison : vous ne programmez pas, et votre outil manipulera des données qu'il faudra savoir protéger. »
 ```
 
+## Préparation du plan d'un module
+- qui: ia
+- entrée: L'objectif du module, votre carnet et les consignes de génération.
+- sortie: Un plan de module contrôlé, avec ses sources, que vous acceptez puis enregistrez.
+
+Quand un module n'a pas de fiche fournie, le professeur ne se lance pas directement. Il cherche des sources, écrit le plan selon le gabarit, le contrôle, puis vous en montre une version courte. Vous enregistrez le plan accepté : il resservira à chaque séance du module.
+
+```exemple
+« Ce module n'a pas de fiche fournie, je prépare son plan. Module C2, deux séances. À la fin, vous saurez reconnaître une réponse inventée, repérer une information périmée et dire quoi vérifier. Ce plan vous convient-il ? »
+```
+
 ## Séance de cours
 - qui: ia
 - entrée: Votre carnet de suivi et la fiche du module.
-- sortie: Deux questions de rappel, deux notions au plus, un exercice corrigé.
+- sortie: Deux questions de rappel, deux notions au plus, un exercice corrigé, trois lignes à retenir.
 
 Chaque séance commence par un rappel de la précédente. Chaque notion arrive avec une image de la vie courante avant le terme technique, puis une question pour vérifier que c'est compris.
 

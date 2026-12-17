@@ -6,10 +6,11 @@ Dans la fiche de ce projet, l'onglet des fichiers affiche chaque fichier avec un
 
 1. **Créez un projet** dans votre IA et nommez-le « Professeur IA ».
 2. **Collez les consignes.** Copiez le contenu de `instructions.md` dans la zone des consignes du projet. Si vous voulez changer la durée des séances, modifiez le bloc « Réglages » en haut du texte.
-3. **Ajoutez les documents de référence.** Ajoutez aux fichiers du projet les quatre fichiers du dossier `connaissance/` : `parcours.md`, `module-c1-grand-modele-de-langage.md`, `modele-fiche-module.md` et `carnet-de-suivi-modele.md`. Si votre IA ne propose pas de coller du texte comme fichier, enregistrez d'abord chaque contenu dans un fichier du même nom avec un éditeur de texte simple, puis ajoutez ce fichier.
+3. **Ajoutez les documents de référence.** Ajoutez aux fichiers du projet les cinq fichiers du dossier `connaissance/` : `parcours.md`, `consignes-generation-lecon.md`, `module-c1-grand-modele-de-langage.md`, `modele-fiche-module.md` et `carnet-de-suivi-modele.md`. Si votre IA ne propose pas de coller du texte comme fichier, enregistrez d'abord chaque contenu dans un fichier du même nom avec un éditeur de texte simple, puis ajoutez ce fichier.
 4. **Lancez la première séance.** Ouvrez une conversation dans le projet et écrivez : « Bonjour, je commence. » Le professeur doit vous demander si vous avez un carnet, puis poser la première question du diagnostic, seule.
 5. **Pour tester avant de vous lancer** : répondez au diagnostic avec les réponses de `exemples/eleve-fictif.md`. Le professeur doit proposer le parcours Vibecoder avec une entrée par le socle commun, et ouvrir un carnet de la même forme que `exemples/carnet-apres-trois-seances.md`.
 6. **À la fin de chaque séance**, enregistrez le carnet affiché dans les fichiers du projet, sous le nom `carnet-de-suivi.md`, à la place de l'ancien.
+7. **Quand le professeur prépare le plan d'un module**, enregistrez ce plan dans les fichiers du projet sous le nom qu'il vous indique. Il s'en servira aux séances suivantes au lieu de le refaire.
 
 ## Claude
 
