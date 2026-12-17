@@ -15,7 +15,7 @@ python outils/valider.py        # vérifie tous les projets
 python outils/build.py          # génère le site dans site/
 python outils/importer.py proposition-xxx.json   # ajoute une proposition reçue du formulaire
 python outils/nouveau.py mon-projet --type prompt
-python outils/nouveau.py ma-version --depuis synthese-conference
+python outils/nouveau.py ma-version --depuis veille-hybridite
 ```
 
 Sous Linux ou macOS, remplacez `python` par `python3` si besoin.

@@ -14,7 +14,7 @@ version_plus_recente: aucune
 licence: "[à définir]"
 etiquettes: [veille, hybridite, carte, renseignement-ouvert]
 controles: [aucune-donnee-protegee, sources-citees, aucun-nom-adresse]
-auteur: "Initiateur de la bibliothèque"
+auteur: "Adrian"
 relu_par: "[pas encore relu]"
 ---
 
