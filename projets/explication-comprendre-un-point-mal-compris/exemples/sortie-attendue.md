@@ -1,0 +1,1 @@
+Point de rupture : « contexte » ne désigne pas ici le sujet de la discussion mais l'ensemble des messages que l'IA a sous les yeux. En bref : l'IA ne retient que ce qui tient dans cet ensemble ; au-delà, le début est résumé ou oublié. Voulez-vous approfondir ? On en était au choix du format.
