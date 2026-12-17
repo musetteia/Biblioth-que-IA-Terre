@@ -20,7 +20,7 @@ TAILLE_MAX_FICHIER = 1_000_000  # octets (500 000 caractères de texte au maximu
 
 # Pièces jointes (documents Office, PDF et pages HTML autonomes) : uniquement dans projets/<id>/pieces-jointes/, jamais lues comme du texte.
 DOSSIER_PJ = "pieces-jointes"
-EXTENSIONS_PJ = {".docx", ".xlsx", ".pptx", ".pdf", ".html", ".htm", ".zip"}   # .zip : uniquement pour le type « application »
+EXTENSIONS_PJ = {".docx", ".xlsx", ".pptx", ".pdf", ".html", ".htm", ".zip", ".png", ".topojson"}   # .zip : uniquement pour le type « application »
 
 
 def est_piece_jointe(rel):
