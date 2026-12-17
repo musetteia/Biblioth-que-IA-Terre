@@ -47,7 +47,8 @@
     "aucun-appel-reseau": "Aucun script ne contacte un service extérieur.",
     "aucune-donnee-protegee": "Aucune information protégée ni non publique : tout fait réel vient d'une source ouverte.",
     "sources-citees": "Chaque fait réel renvoie à une source ouverte datée, avec son lien.",
-    "seul-appel-claude": "La seule connexion de l'application est l'appel à Claude, par les services de l'artefact : aucun autre site."
+    "seul-appel-claude": "La seule connexion de l'application est l'appel à Claude, par les services de l'artefact : aucun autre site.",
+    "services-declares": "Les seules connexions de l'application sont celles déclarées dans la fiche : le service Google de l'installateur et les sites listés."
   },
   "filiation": {
     "original": "Original",
@@ -57,6 +58,12 @@
   },
   "capacites": {
     "sample": "Appel à Claude (l'application fait jouer ou répondre Claude)",
-    "db": "Base de données (l'application enregistre des données chez l'utilisateur)"
+    "db": "Base de données (l'application enregistre des données chez l'utilisateur)",
+    "service-google": "Service Google (Apps Script) propre à chaque installation : l'application s'appuie sur un service que vous déployez dans votre propre compte Google"
+  },
+  "autorisations_google": {
+    "drive": "Google Drive : le service lit et écrit des fichiers dans votre Drive",
+    "sheets": "Google Sheets : le service lit et écrit dans vos feuilles de calcul",
+    "urlfetch": "Appels à des sites extérieurs depuis votre service (les sites sont listés dans la fiche)"
   }
 }

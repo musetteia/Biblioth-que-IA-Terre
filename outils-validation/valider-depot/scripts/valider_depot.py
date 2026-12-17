@@ -248,15 +248,32 @@ CONTROLES_REQUIS = ("aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adres
 CONTROLES_REQUIS_APPLICATION = ("aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "seul-appel-claude")
 
 
-def controles_requis(type_projet):
-    return CONTROLES_REQUIS_APPLICATION if type_projet == "application" else CONTROLES_REQUIS
+# Application avec service Google déclaré (capacité « service-google ») : « services-declares » remplace « seul-appel-claude ».
+CONTROLES_REQUIS_APPLICATION_GOOGLE = ("aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "services-declares")
+HOTE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
+
+
+def controles_requis(type_projet, capacites=None):
+    if type_projet == "application":
+        return CONTROLES_REQUIS_APPLICATION_GOOGLE if "service-google" in (capacites or []) else CONTROLES_REQUIS_APPLICATION
+    return CONTROLES_REQUIS
+
+
+def service_declare(d):
+    """Déclaration d'un service Google dans le dépôt : None si l'application n'en déclare pas."""
+    cap = d.get("capacites")
+    if d.get("type") != "application" or not isinstance(cap, list) or "service-google" not in cap:
+        return None
+    dom, aut = d.get("domaines_declares"), d.get("autorisations_google")
+    return {"domaines": [x for x in dom if isinstance(x, str)] if isinstance(dom, list) else [],
+            "autorisations": [x for x in aut if isinstance(x, str)] if isinstance(aut, list) else []}
 
 
 def verifier_application(propre, lot):
     """Contrôles propres au type « application » : Claude seul, capacités déclarées et cohérentes avec le code, un seul .zip."""
     if propre.get("type") != "application":
-        if propre.get("capacites"):
-            return ["Le champ « capacites » est réservé aux applications."]
+        if propre.get("capacites") or propre.get("domaines_declares") or propre.get("autorisations_google"):
+            return ["Les champs « capacites », « domaines_declares » et « autorisations_google » sont réservés aux applications."]
         return []
     problemes = []
     if propre.get("ia_compatibles") != ["claude"]:
@@ -265,14 +282,32 @@ def verifier_application(propre, lot):
     if not isinstance(cap, list) or not cap or any(c not in VOCAB["capacites"] for c in cap) or len(set(cap)) != len(cap):
         problemes.append("« capacites » doit lister au moins une capacité parmi : %s." % ", ".join(VOCAB["capacites"]))
         cap = []
+    google = "service-google" in cap
     if "aucun-appel-reseau" in (propre.get("controles") or []):
-        problemes.append("« aucun-appel-reseau » est faux pour une application : elle appelle Claude (engagement « seul-appel-claude »).")
+        problemes.append("« aucun-appel-reseau » est faux pour une application : engagement « seul-appel-claude » (ou « services-declares » avec un service Google).")
+    mauvais = "seul-appel-claude" if google else "services-declares"
+    if mauvais in (propre.get("controles") or []):
+        problemes.append("L'engagement « %s » ne correspond pas aux capacités déclarées." % mauvais)
+    dom, aut = propre.get("domaines_declares"), propre.get("autorisations_google")
+    if google:
+        if not isinstance(dom, list) or len(dom) > 10 or any(not isinstance(x, str) or not HOTE.match(x) for x in dom) or len(set(dom)) != len(dom):
+            problemes.append("« domaines_declares » doit lister (10 au plus) les sites que le service Google contacte, par exemple catalogue.bnf.fr (liste vide si aucun).")
+        if not isinstance(aut, list) or any(x not in VOCAB["autorisations_google"] for x in aut) or len(set(aut)) != len(aut):
+            problemes.append("« autorisations_google » doit lister les services Google utilisés, parmi : %s." % ", ".join(VOCAB["autorisations_google"]))
+        elif "urlfetch" in aut and not dom:
+            problemes.append("« urlfetch » est déclaré mais « domaines_declares » est vide.")
+    elif dom or aut:
+        problemes.append("« domaines_declares » et « autorisations_google » sont réservés aux applications déclarant « service-google ».")
     if not lot:
         problemes.append("Une application doit être déposée avec son archive .zip en pièce jointe.")
     else:
         for c in lot.get("capacites_detectees", []):
             if c not in cap:
                 problemes.append("Le code utilise la capacité « %s » mais elle n'est pas déclarée dans « capacites »." % c)
+        if google and isinstance(aut, list):
+            for a in lot.get("autorisations_detectees", []):
+                if a not in aut:
+                    problemes.append("Le service Google utilise « %s » mais ne le déclare pas dans « autorisations_google »." % a)
     return problemes
 
 
@@ -328,7 +363,7 @@ def analyser_pj(d):
             continue
         fichiers.append((x["nom"], octets))
         declarees.append({"nom": x["nom"], "sha256": x.get("sha256")})
-    lot = analyse_pj.analyser_lot(fichiers, declarees, application=application)
+    lot = analyse_pj.analyser_lot(fichiers, declarees, application=application, service=service_declare(d))
     return lot, erreurs
 
 
@@ -376,7 +411,7 @@ def analyser(chemin):
     ia = propre.get("ia_compatibles")
     if not isinstance(ia, list) or not ia or any(x not in VOCAB["ia"] for x in ia):
         problemes.append("« ia_compatibles » doit contenir au moins une IA parmi : %s." % ", ".join(VOCAB["ia"]))
-    manquants = [c for c in controles_requis(propre.get("type")) if c not in (propre.get("controles") or [])]
+    manquants = [c for c in controles_requis(propre.get("type"), propre.get("capacites")) if c not in (propre.get("controles") or [])]
     problemes += verifier_application(propre, lot)
     if manquants:
         problemes.append("Engagements non cochés : %s." % ", ".join(manquants))
@@ -485,7 +520,7 @@ def finaliser(chemin, chemin_compl, validateur, auteur, notes, sortie):
     ia = propre.get("ia_compatibles")
     if not isinstance(ia, list) or not ia or any(x not in VOCAB["ia"] for x in ia):
         erreurs.append("ia_compatibles invalide.")
-    if any(c not in (propre.get("controles") or []) for c in controles_requis(propre.get("type"))):
+    if any(c not in (propre.get("controles") or []) for c in controles_requis(propre.get("type"), propre.get("capacites"))):
         erreurs.append("Les quatre engagements du dépôt ne sont pas tous cochés.")
     erreurs += verifier_application(propre, lot)
 
@@ -545,6 +580,12 @@ def finaliser(chemin, chemin_compl, validateur, auteur, notes, sortie):
             import analyse_pj
             lignes.append("- Contrôles passés (application) : " + " ; ".join(analyse_pj.controles_acceptes("application")) + ".")
             lignes.append("- Capacités déclarées : " + ", ".join(propre.get("capacites") or []) + ". Le validateur a relu les alertes (fetch, Worker, binaire .wasm) avant de valider.")
+            if "service-google" in (propre.get("capacites") or []):
+                lignes.append("- Service Google déclaré (Apps Script, propre à chaque installation) : sites contactés déclarés : "
+                              + (", ".join(propre.get("domaines_declares") or []) or "aucun") + " ; services Google déclarés : "
+                              + (", ".join(propre.get("autorisations_google") or []) or "aucun")
+                              + ". Chaque site cité dans le code et chaque service Google utilisé figurent dans la fiche ; "
+                                "le validateur a relu intégralement les fichiers .gs (Code.gs compris) avant de valider.")
         else:
             lignes.append("- Contrôles passés : aucune macro ni objet actif, aucun lien dangereux, aucun mot de passe ni mention de protection.")
     lignes += ["", "## Contenu", "- Repris à l'identique du dépôt (empreinte SHA-256 : %s…)." % sha(propre["contenu"])[:16], ""]

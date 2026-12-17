@@ -12,7 +12,7 @@ import re
 import sys
 
 from commun import (
-    CHAMPS_FACULTATIFS, CHAMPS_OBLIGATOIRES, EXTENSIONS_AUTORISEES, controles_requis, PROJETS, RACINE, SECTIONS_OBLIGATOIRES,
+    CHAMPS_FACULTATIFS, CHAMPS_OBLIGATOIRES, EXTENSIONS_AUTORISEES, HOTE, controles_requis, service_declare, PROJETS, RACINE, SECTIONS_OBLIGATOIRES,
     TAILLE_MAX_FICHIER, ErreurFiche, analyser_filiation, analyser_fonctionnement, analyser_installation,
     charger_vocabulaires, console_utf8, est_piece_jointe, fichiers_projet, liste_dossiers_projets, lire_projet,
 )
@@ -64,14 +64,22 @@ def _verifier_pieces_jointes(rapport, dossier, pieces, meta=None):
     for rel in pieces:
         if len(rel.parts) != 2:
             rapport.erreur("%s : les pièces jointes doivent être directement dans pieces-jointes/ (pas de sous-dossier)." % rel.as_posix())
-    lot = analyse_pj.analyser_lot([(r.name, (dossier / r).read_bytes()) for r in pieces], application=application)
+    lot = analyse_pj.analyser_lot([(r.name, (dossier / r).read_bytes()) for r in pieces], application=application, service=service_declare(meta))
     if application:
         declarees = set(meta.get("capacites") or []) if isinstance(meta.get("capacites"), list) else set()
         detectees = set(lot.get("capacites_detectees") or [])
         for c in sorted(detectees - declarees):
             rapport.erreur("README.md : l'application utilise la capacité « %s » mais ne la déclare pas dans capacites." % c)
-        for c in sorted(declarees - detectees):
+        for c in sorted(declarees - detectees - {"service-google"}):
             rapport.avertir("README.md : la capacité « %s » est déclarée mais le code ne semble pas l'utiliser (à vérifier)." % c)
+        if "service-google" in declarees:
+            aut_decl = set(meta.get("autorisations_google") or []) if isinstance(meta.get("autorisations_google"), list) else set()
+            for a in sorted(set(lot.get("autorisations_detectees") or []) - aut_decl):
+                rapport.erreur("README.md : le service Google utilise « %s » mais ne le déclare pas dans autorisations_google." % a)
+            for a in sorted(aut_decl - set(lot.get("autorisations_detectees") or [])):
+                rapport.avertir("README.md : l'autorisation Google « %s » est déclarée mais le code ne semble pas l'utiliser (à vérifier)." % a)
+            if not lot.get("fichiers_gs"):
+                rapport.avertir("README.md : « service-google » est déclaré mais l'archive ne contient aucun fichier .gs ou .gs.txt (à vérifier).")
     for x in lot["refus"]:
         rapport.erreur("pieces-jointes : " + x)
     for f in lot["fichiers"]:
@@ -180,11 +188,15 @@ def valider_projet(projet, tous_ids, vocab):
             # qui seraient faux ; on exige à la place l'absence d'information protégée et la citation des sources.
             requis = ["aucune-donnee-protegee", "sources-citees", "aucun-nom-adresse"]
             if meta.get("type") == "application":
-                requis.append("seul-appel-claude")
+                requis.append(controles_requis("application", meta.get("capacites"))[-1])
         else:
-            requis = controles_requis(meta.get("type"))
+            requis = controles_requis(meta.get("type"), meta.get("capacites"))
         if meta.get("type") == "application" and "aucun-appel-reseau" in controles:
-            rapport.erreur("README.md : « aucun-appel-reseau » est faux pour une application, qui appelle Claude : utilisez « seul-appel-claude ».")
+            rapport.erreur("README.md : « aucun-appel-reseau » est faux pour une application : utilisez « seul-appel-claude » (ou « services-declares » avec un service Google).")
+        if meta.get("type") == "application":
+            mauvais = "seul-appel-claude" if "service-google" in (meta.get("capacites") or []) else "services-declares"
+            if mauvais in controles:
+                rapport.erreur("README.md : l'engagement « %s » ne correspond pas aux capacités déclarées." % mauvais)
         for c in requis:
             if c not in controles:
                 rapport.erreur("README.md : le contrôle « %s » n'est pas attesté (%s). Vérifiez le point, puis ajoutez-le à controles."
@@ -272,8 +284,20 @@ def valider_projet(projet, tous_ids, vocab):
             for c in capacites:
                 if c not in vocab["capacites"]:
                     rapport.erreur("README.md : capacité « %s » inconnue (autorisées : %s)." % (c, ", ".join(vocab["capacites"])))
-    elif "capacites" in meta:
-        rapport.erreur("README.md : le champ « capacites » est réservé aux applications.")
+        if "service-google" in (capacites if isinstance(capacites, list) else []):
+            dom, aut = meta.get("domaines_declares"), meta.get("autorisations_google")
+            if not isinstance(dom, list) or len(dom) > 10 or any(not isinstance(d, str) or not HOTE.match(d) for d in dom) or len(set(dom)) != len(dom):
+                rapport.erreur("README.md : domaines_declares doit lister (10 au plus) les sites que le service Google contacte, par exemple [catalogue.bnf.fr] ; liste vide : [].")
+            if not isinstance(aut, list) or any(a not in vocab["autorisations_google"] for a in aut) or len(set(aut)) != len(aut):
+                rapport.erreur("README.md : autorisations_google doit lister les services Google utilisés (autorisés : %s)." % ", ".join(vocab["autorisations_google"]))
+            elif "urlfetch" in aut and not dom:
+                rapport.erreur("README.md : « urlfetch » est déclaré mais domaines_declares est vide.")
+        else:
+            for champ in ("domaines_declares", "autorisations_google"):
+                if champ in meta:
+                    rapport.erreur("README.md : le champ « %s » est réservé aux applications déclarant « service-google »." % champ)
+    elif "capacites" in meta or "domaines_declares" in meta or "autorisations_google" in meta:
+        rapport.erreur("README.md : les champs « capacites », « domaines_declares » et « autorisations_google » sont réservés aux applications.")
     if t == "skill":
         if "SKILL.md" not in noms:
             rapport.erreur("Un projet de type « skill » doit contenir SKILL.md.")
