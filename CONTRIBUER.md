@@ -53,7 +53,7 @@ Demandez à un camarade de l'essayer avec les exemples. S'il valide, il inscrit 
 
 ## Adapter un projet existant
 
-`python outils/nouveau.py ma-version --depuis synthese-conference`
+`python outils/nouveau.py ma-version --depuis veille-hybridite`
 
 La copie garde le lien vers l'original. Modifiez ce que vous voulez et re-attestez les contrôles. Cette méthode demande de modifier des fichiers à la main : elle s'adresse à ceux qui connaissent Git.
 

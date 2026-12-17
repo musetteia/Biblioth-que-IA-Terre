@@ -3,7 +3,7 @@
 
 Usage :
     python outils/nouveau.py mon-projet --type prompt
-    python outils/nouveau.py mon-projet --depuis synthese-conference
+    python outils/nouveau.py mon-projet --depuis veille-hybridite
 
 Types de modèle : prompt, skill, projet, script.
 Une adaptation garde un lien vers son original (champ filiation) et doit être

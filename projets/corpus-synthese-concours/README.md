@@ -14,7 +14,7 @@ version_plus_recente: aucune
 licence: "[à définir]"
 etiquettes: [concours, synthese, corpus, docx]
 controles: [aucune-donnee-reelle, exemples-fictifs, aucun-nom-adresse, aucun-appel-reseau]
-auteur: "Initiateur de la bibliothèque"
+auteur: "Adrian"
 relu_par: "[pas encore relu]"
 ---
 
