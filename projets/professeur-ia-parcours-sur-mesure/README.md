@@ -14,7 +14,7 @@ version_plus_recente: aucune
 licence: "[à définir]"
 etiquettes: [apprentissage, cours, parcours, vibecoding, suivi]
 controles: [aucune-donnee-protegee, sources-citees, aucun-nom-adresse]
-auteur: "[contributeur]"
+auteur: "Adrian"
 relu_par: "[pas encore relu]"
 ---
 
