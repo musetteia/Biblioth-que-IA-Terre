@@ -85,10 +85,27 @@
   Object.keys(V.capacites || {}).forEach(function (k) {
     capaBoites.appendChild(el('label', { classe: 'case' }, [el('input', { type: 'checkbox', name: 'capacites', value: k }), el('span', { texte: V.capacites[k] })]));
   });
+  capaBoites.addEventListener('change', function () { majApplication(); });
   var champCapacites = el('div', { classe: 'champ', id: 'champ-capacites', hidden: 'hidden' }, [
     el('span', { classe: 'champ-titre', id: 'capacites-titre' }, [el('span', { texte: 'Ce que l\'application demande à Claude' }), el('span', { classe: 'requis', texte: ' (obligatoire)' })]),
     el('p', { classe: 'champ-aide', texte: 'L\'application s\'installe dans le Claude de chaque utilisateur : cochez ce dont elle a besoin (appel à Claude, enregistrement de données). Elle utilisera son compte et son forfait.' }),
     capaBoites
+  ]);
+  // Service Google (Apps Script) propre à chaque installation : sites contactés et services Google utilisés, à déclarer.
+  var autoBoites = el('div', { classe: 'choix-ia' });
+  Object.keys(V.autorisations_google || {}).forEach(function (k) {
+    autoBoites.appendChild(el('label', { classe: 'case' }, [el('input', { type: 'checkbox', name: 'autorisations_google', value: k }), el('span', { texte: V.autorisations_google[k] })]));
+  });
+  var domZone = zone(3, 'catalogue.bnf.fr', true); domZone.id = 'domaines';
+  var champGoogle = el('div', { classe: 'champ', id: 'champ-google', hidden: 'hidden' }, [
+    el('span', { classe: 'champ-titre', id: 'autorisations-titre' }, [el('span', { texte: 'Ce que le service Google peut faire' }), el('span', { classe: 'requis', texte: ' (obligatoire)' })]),
+    el('p', { classe: 'champ-aide', texte: 'Chaque installateur déploie le service dans son propre compte Google : Google lui demandera d\'autoriser ces accès. Cochez tout ce que le code utilise ; le robot refuse un service qui en utilise plus que déclaré.' }),
+    autoBoites,
+    el('label', { classe: 'champ', 'for': 'domaines' }, [
+      el('span', { classe: 'champ-titre', texte: 'Sites contactés par le service' }),
+      el('span', { classe: 'champ-aide', texte: 'Un nom de site par ligne ou séparés par des virgules (ex. catalogue.bnf.fr, www.googleapis.com). Laissez vide si le service ne contacte aucun site. Tout autre site cité dans le code est refusé.' }),
+      domZone
+    ])
   ]);
 
   var contenuLabel = el('span', { id: 'contenu-titre' });
@@ -131,7 +148,8 @@
       champ('resume', 'Résumé', 'Deux ou trois phrases : ce que fait le projet et pour qui.', zone(3), true),
       el('div', { classe: 'champ' }, [el('span', { classe: 'champ-titre', id: 'type-titre', texte: 'Type de projet' }), typeRadios]),
       el('div', { classe: 'champ' }, [el('span', { classe: 'champ-titre', id: 'ia-titre' }, [el('span', { texte: 'Testé avec' }), el('span', { classe: 'requis', texte: ' (obligatoire)' })]), el('p', { classe: 'champ-aide', texte: 'Cochez les IA avec lesquelles vous l\'avez testé. « Toutes les IA » si le projet est générique.' }), iaBoites]),
-      champCapacites
+      champCapacites,
+      champGoogle
     ]),
     section('2. Le contenu (obligatoire)', 'C\'est le cœur du projet : ce que les camarades vont copier.', [
       el('div', { classe: 'champ' }, [el('label', { 'for': 'contenu', classe: 'champ-titre' }, [contenuLabel, el('span', { classe: 'requis', texte: ' (obligatoire)' })]), contenuAide, depot, retourFichier, contenuZone]),
@@ -240,9 +258,15 @@
       probleme: valeur('probleme'), donne: valeur('donne'), recoit: valeur('recoit'), limites: valeur('limites'),
       contenu: contenuZone.value.trim(), etapes: lireEtapes(),
       exemple_entree: valeur('exemple_entree'), exemple_sortie: valeur('exemple_sortie'),
-      controles: coches('controles').filter(function (k) { return k !== (typeChoisi() === 'application' ? 'aucun-appel-reseau' : 'seul-appel-claude'); })
+      controles: coches('controles').filter(function (k) { return engagementsMasques(typeChoisi(), coches('capacites')).indexOf(k) < 0; })
     };
-    if (typeChoisi() === 'application') { o.capacites = coches('capacites'); }
+    if (typeChoisi() === 'application') {
+      o.capacites = coches('capacites');
+      if (o.capacites.indexOf('service-google') >= 0) {
+        o.autorisations_google = coches('autorisations_google');
+        o.domaines_declares = lireDomaines();
+      }
+    }
     return o;
   }
   function appliquer(s) {
@@ -253,6 +277,8 @@
     formulaire.querySelectorAll('input[name=ia]').forEach(function (c) { c.checked = (s.ia_compatibles || []).indexOf(c.value) >= 0; });
     formulaire.querySelectorAll('input[name=controles]').forEach(function (c) { c.checked = (s.controles || []).indexOf(c.value) >= 0; });
     formulaire.querySelectorAll('input[name=capacites]').forEach(function (c) { c.checked = (s.capacites || []).indexOf(c.value) >= 0; });
+    formulaire.querySelectorAll('input[name=autorisations_google]').forEach(function (c) { c.checked = (s.autorisations_google || []).indexOf(c.value) >= 0; });
+    if (trouver('domaines')) { trouver('domaines').value = (s.domaines_declares || []).join('\n'); }
     if (typeof s.contenu === 'string') { contenuZone.value = s.contenu; }
     etapesZone.textContent = '';
     var etapes = (s.etapes && s.etapes.length) ? s.etapes : [{}, {}];
@@ -266,12 +292,24 @@
     majApplication();
   }
   // Une application : Claude seul, capacités à cocher, engagement « seul appel : Claude » à la place de « aucun appel réseau ».
+  // Engagements masqués : une application n'a jamais « aucun appel réseau » ; « seul appel : Claude » ou « connexions déclarées » selon le service Google.
+  function engagementsMasques(type, capacites) {
+    if (type !== 'application') { return ['seul-appel-claude', 'services-declares']; }
+    return (capacites || []).indexOf('service-google') >= 0 ? ['aucun-appel-reseau', 'seul-appel-claude'] : ['aucun-appel-reseau', 'services-declares'];
+  }
+  function lireDomaines() {
+    var vus = [];
+    (trouver('domaines') ? trouver('domaines').value : '').split(/[\s,;]+/).forEach(function (x) { x = x.trim().toLowerCase(); if (x && vus.indexOf(x) < 0) { vus.push(x); } });
+    return vus;
+  }
   function majApplication() {
     var app = typeChoisi() === 'application';
     champCapacites.hidden = !app;
+    champGoogle.hidden = !(app && coches('capacites').indexOf('service-google') >= 0);
+    var masques = engagementsMasques(typeChoisi(), coches('capacites'));
     formulaire.querySelectorAll('[data-engagement]').forEach(function (l) {
       var k = l.getAttribute('data-engagement');
-      var masque = app ? k === 'aucun-appel-reseau' : k === 'seul-appel-claude';
+      var masque = masques.indexOf(k) >= 0;
       l.hidden = masque;
       if (masque) { l.querySelector('input').checked = false; }
     });
@@ -318,6 +356,12 @@
     if (s.type !== 'application' && PJ.some(function (x) { return extension(x.nom) === 'zip'; })) { p.push({ id: 'pj-titre', texte: 'Une archive .zip ne se dépose que pour une application : retirez-la ou choisissez le type « Application ».' }); }
     if (s.type === 'application') {
       if (!s.capacites.length) { p.push({ id: 'capacites-titre', texte: 'Cochez ce que l\'application demande à Claude (au moins une capacité).' }); }
+      if (s.capacites.indexOf('service-google') >= 0) {
+        if (s.domaines_declares.length > 10 || s.domaines_declares.some(function (d) { return !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d); })) {
+          p.push({ id: 'domaines', texte: 'Sites contactés : 10 noms de site au plus, de la forme catalogue.bnf.fr (sans http://, sans chemin).' });
+        }
+        if (s.autorisations_google.indexOf('urlfetch') >= 0 && !s.domaines_declares.length) { p.push({ id: 'domaines', texte: 'Vous avez coché les appels à des sites extérieurs : listez ces sites.' }); }
+      }
       if (PJ.length !== 1 || extension(PJ[0].nom) !== 'zip') { p.push({ id: 'pj-titre', texte: 'Une application se dépose en pièce jointe, dans un seul fichier .zip.' }); }
     }
     if (s.etiquettes.split(',').filter(function (x) { return x.trim(); }).length > 5) { p.push({ id: 'etiquettes', texte: '5 mots-clés au maximum.' }); }

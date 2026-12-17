@@ -224,6 +224,12 @@ class Constructeur:
                     'puis vous la publiez comme artefact dans <strong>votre propre compte Claude</strong> en suivant l\'onglet « Installation ». '
                     'Elle utilise alors votre compte et votre forfait, et ses données restent chez vous.</p>'
                     + ('<p><strong>Ce que l\'application demande :</strong></p><ul>%s</ul>' % "".join("<li>%s</li>" % echapper(c) for c in capacites) if capacites else '')
+                    + (('<p><strong>Service Google à créer chez vous :</strong> cette application s\'appuie sur un petit service (Google Apps Script) '
+                        'que <em>vous</em> déployez dans <em>votre</em> compte Google, avec les fichiers <code>.gs</code> de l\'archive. '
+                        'Rien ne passe par ce site ni par son auteur. Google vous demandera d\'autoriser : %s.%s</p>'
+                        % ("; ".join(echapper(self.libelle("autorisations_google", a)) for a in m.get("autorisations_google") or []) or "aucun accès particulier",
+                           (" Sites contactés par le service : %s." % ", ".join(echapper(d) for d in m["domaines_declares"])) if m.get("domaines_declares") else ""))
+                       if "service-google" in (m.get("capacites") or []) else '')
                     + '<p class="doux">L\'archive a été contrôlée à la validation : extensions autorisées uniquement, aucune adresse distante dans le code, '
                       'aucune évaluation de texte comme du code. Un contrôle automatique ne peut pas tout prouver pour un programme : '
                       'n\'installez que ce dont vous faites confiance à l\'origine, et relisez les explications du projet.</p>'
@@ -326,6 +332,10 @@ class Constructeur:
             facette("Compatible avec", '<div class="puces">%s</div>' % "".join('<span class="puce">%s</span>' % echapper(x) for x in ia_libelles)),
             facette("Capacités demandées", '<div class="puces">%s</div>' % "".join('<span class="puce">%s</span>' % echapper(self.libelle("capacites", c)) for c in m["capacites"]))
             if m["type"] == "application" and m.get("capacites") else "",
+            facette("Services Google utilisés", '<div class="puces">%s</div>' % "".join('<span class="puce">%s</span>' % echapper(self.libelle("autorisations_google", a)) for a in m.get("autorisations_google") or []))
+            if m["type"] == "application" and m.get("autorisations_google") else "",
+            facette("Sites contactés par le service", '<div class="puces">%s</div>' % "".join('<span class="puce">%s</span>' % echapper(d) for d in m.get("domaines_declares") or []))
+            if m["type"] == "application" and m.get("domaines_declares") else "",
             facette("Niveau", "<span>%s</span>" % echapper(self.libelle("niveau", m["niveau"]))),
             facette("Langue", "<span>%s</span>" % echapper(self.libelle("langue", m["langue"]))),
             facette("Données", "<span>%s</span>" % echapper(self.libelle("donnees", m["donnees"]))),
@@ -586,8 +596,8 @@ class Constructeur:
             "vocab": dict({k: self.vocab[k] for k in ("type", "usage", "ia", "langue", "niveau")},
                           # Le formulaire reste réservé aux exemples fictifs : seuls les quatre engagements d'origine y figurent.
                           controles={k: self.vocab["controles"][k] for k in
-                                     ("aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "aucun-appel-reseau", "seul-appel-claude")},
-                          capacites=self.vocab["capacites"]),
+                                     ("aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "aucun-appel-reseau", "seul-appel-claude", "services-declares")},
+                          capacites=self.vocab["capacites"], autorisations_google=self.vocab["autorisations_google"]),
             "contact": self.site.get("contact_propositions", "Envoyez ce fichier à la personne qui gère la bibliothèque."),
             # Adresse de la boîte de dépôt (script Google). Vide : le formulaire propose seulement le téléchargement.
             "boite": self.site.get("boite_depot", ""),

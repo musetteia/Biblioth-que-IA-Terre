@@ -34,7 +34,7 @@ CHAMPS_OBLIGATOIRES = [
     "statut", "version", "donnees", "filiation", "licence", "controles",
     "auteur", "relu_par",
 ]
-CHAMPS_FACULTATIFS = ["version_plus_recente", "etiquettes", "validation_ia", "capacites"]
+CHAMPS_FACULTATIFS = ["version_plus_recente", "etiquettes", "validation_ia", "capacites", "domaines_declares", "autorisations_google"]
 
 # Engagements attendus : les quatre d'origine ; pour une application, « seul-appel-claude » remplace « aucun-appel-reseau »
 # (l'application appelle Claude par les services de l'artefact, et rien d'autre).
@@ -42,8 +42,26 @@ CONTROLES_BASE = ["aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse
 CONTROLES_APPLICATION = ["aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "seul-appel-claude"]
 
 
-def controles_requis(type_projet):
-    return list(CONTROLES_APPLICATION if type_projet == "application" else CONTROLES_BASE)
+# Application avec service Google déclaré (capacité « service-google ») : « services-declares » remplace « seul-appel-claude ».
+CONTROLES_APPLICATION_GOOGLE = ["aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "services-declares"]
+HOTE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
+
+
+def controles_requis(type_projet, capacites=None):
+    if type_projet == "application":
+        return list(CONTROLES_APPLICATION_GOOGLE if "service-google" in (capacites or []) else CONTROLES_APPLICATION)
+    return list(CONTROLES_BASE)
+
+
+def service_declare(meta):
+    """Déclaration d'un service Google d'après la fiche (ou le dépôt) : None si l'application n'en déclare pas."""
+    cap = meta.get("capacites")
+    if meta.get("type") != "application" or not isinstance(cap, list) or "service-google" not in cap:
+        return None
+    dom = meta.get("domaines_declares")
+    aut = meta.get("autorisations_google")
+    return {"domaines": [d for d in dom if isinstance(d, str)] if isinstance(dom, list) else [],
+            "autorisations": [a for a in aut if isinstance(a, str)] if isinstance(aut, list) else []}
 
 
 class ErreurFiche(Exception):

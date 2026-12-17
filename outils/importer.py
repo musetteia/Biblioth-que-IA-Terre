@@ -17,13 +17,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-from commun import DOSSIER_PJ, PROJETS, RACINE, ErreurFiche, charger_vocabulaires, console_utf8, lire_projet
+from commun import DOSSIER_PJ, HOTE, PROJETS, RACINE, ErreurFiche, charger_vocabulaires, console_utf8, lire_projet
 from rendu import slug
 import valider
 
 FORMAT = "bibliotheque-ia-terre/proposition"
 FICHIER_PRINCIPAL = {"prompt": "prompt.md", "projet": "instructions.md", "skill": "SKILL.md", "application": "utilisation.md"}
-CONTROLES = ("aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "aucun-appel-reseau", "seul-appel-claude")
+CONTROLES = ("aucune-donnee-reelle", "exemples-fictifs", "aucun-nom-adresse", "aucun-appel-reseau", "seul-appel-claude", "services-declares")
 
 # Message à envoyer dans Claude pour publier l'application comme artefact (capacités déclarées d'après la fiche).
 REGLE_DB = '{"path": "", "read": "admin", "write": "admin"}'
@@ -109,8 +109,16 @@ def lire_proposition(chemin, vocab):
             problemes.append("Indiquez au moins une capacité demandée par l'application (valeurs autorisées : %s)." % ", ".join(vocab["capacites"]))
         elif len(set(capacites)) != len(capacites):
             problemes.append("Une capacité est indiquée deux fois.")
-    elif capacites:
-        problemes.append("Le champ « capacites » est réservé aux applications.")
+        dom, aut = donnees.get("domaines_declares"), donnees.get("autorisations_google")
+        if isinstance(capacites, list) and "service-google" in capacites:
+            if not isinstance(dom, list) or len(dom) > 10 or any(not isinstance(x, str) or not HOTE.match(x) for x in dom) or len(set(dom)) != len(dom):
+                problemes.append("« domaines_declares » doit lister (10 au plus) les sites que le service Google contacte (liste vide si aucun).")
+            if not isinstance(aut, list) or any(x not in vocab["autorisations_google"] for x in aut) or len(set(aut)) != len(aut):
+                problemes.append("« autorisations_google » doit lister les services Google utilisés, parmi : %s." % ", ".join(vocab["autorisations_google"]))
+        elif dom or aut:
+            problemes.append("« domaines_declares » et « autorisations_google » sont réservés aux applications déclarant « service-google ».")
+    elif capacites or donnees.get("domaines_declares") or donnees.get("autorisations_google"):
+        problemes.append("Les champs « capacites », « domaines_declares » et « autorisations_google » sont réservés aux applications.")
     # Les étapes de fonctionnement sont facultatives. Si elles sont fournies, il en faut au moins deux, complètes.
     etapes = donnees.get("etapes")
     if etapes is None:
@@ -157,7 +165,9 @@ def fiche(d, vocab):
         "type: " + d["type"],
         "usage: " + d["usage"],
         "ia_compatibles: [%s]" % ", ".join(d["ia_compatibles"]),
-    ] + (["capacites: [%s]" % ", ".join(d["capacites"])] if d["type"] == "application" else []) + [
+    ] + (["capacites: [%s]" % ", ".join(d["capacites"])] if d["type"] == "application" else []) + (
+        ["domaines_declares: [%s]" % ", ".join(d.get("domaines_declares") or []), "autorisations_google: [%s]" % ", ".join(d.get("autorisations_google") or [])]
+        if d["type"] == "application" and "service-google" in d["capacites"] else []) + [
         "langue: " + d["langue"],
         "niveau: " + d["niveau"],
         "statut: " + ("relu" if valide else "propose"),
@@ -223,6 +233,18 @@ def installation(d, vocab, nom_principal, exemple_entree, exemple_sortie):
                   "Envoyez ce message : « %s »" % message_installation(d.get("capacites") or []),
                   "Ouvrez l'artefact créé. La première fois, la page demande l'autorisation d'utiliser Claude : chaque appel compte sur votre forfait Claude, comme un message dans le chat.",
                   "Utilisez d'abord des données fictives : l'application tourne chez vous, et ses données restent dans votre compte."]
+        if "service-google" in (d.get("capacites") or []):
+            # Application avec service Google propre à chaque installation : étapes spécifiques, avec la liste de ce que le service peut faire.
+            aut = [vocab["autorisations_google"][a] for a in d.get("autorisations_google") or []]
+            dom = d.get("domaines_declares") or []
+            commun = [commun[0],
+                      "Lisez d'abord la liste de ce que le service Google demandera : "
+                      + ("; ".join(aut) if aut else "aucune autorisation Google déclarée")
+                      + ("; sites contactés : " + ", ".join(dom) if dom else "") + ". Google vous demandera d'autoriser ces accès, dans votre propre compte.",
+                      "Créez un nouveau projet sur script.google.com. Pour chaque fichier `.gs` (ou `.gs.txt`) de l'archive, créez un fichier du même nom dans ce projet et collez son contenu.",
+                      "Déployez le projet comme application web (Déployer, puis Nouveau déploiement), exécutée avec votre compte, puis copiez l'adresse du déploiement.",
+                      "Ouvrez une conversation dans votre propre compte Claude (un compte qui sait publier des artefacts) et joignez-y les fichiers de l'archive qui ne sont pas des `.gs`. Envoyez ce message : « %s »" % message_installation(d.get("capacites") or []),
+                      "Dans l'application, collez l'adresse du déploiement quand elle la demande. Utilisez d'abord des données fictives : le service tourne chez vous et ses données restent dans votre compte Google."]
     elif t == "skill":
         commun = ["Récupérez le dossier du projet ; le fichier essentiel est `SKILL.md`.",
                   "Si votre outil sait charger un skill, installez-le. Sinon, copiez le contenu de `SKILL.md` au début d'une conversation."]

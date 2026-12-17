@@ -582,7 +582,7 @@ APP_MAX_TOTAL = 60 * 1024 * 1024
 APP_PROFONDEUR = 4
 APP_EXT = {
     ".html": "html", ".htm": "html", ".js": "js", ".mjs": "js", ".wasm": "wasm", ".json": "json", ".css": "css",
-    ".md": "texte", ".txt": "texte",
+    ".md": "texte", ".txt": "texte", ".gs": "gs",
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".webp": "image", ".ico": "image",
     ".woff": "police", ".woff2": "police", ".ttf": "police", ".otf": "police",
 }
@@ -643,10 +643,85 @@ def _analyser_code_application(code, source, res, entete_permis=True):
     res.setdefault("capacites_detectees", set()).update(x for x in APP_CAPACITE.findall(a_scanner) if x in CAPACITES_CONNUES)
 
 
-def _analyser_fichier_application(nom, ext, octets, res):
+# -- service Google déclaré (Apps Script) ----------------------------------------------------------------------------
+# Une application peut s'appuyer sur un service Google Apps Script PROPRE À CHAQUE INSTALLATION (capacité « service-google »).
+# Les fichiers .gs (ou .gs.txt) sont alors acceptés, mais seulement sous trois conditions, toutes contrôlées par le robot :
+#   1. tout site contacté dans le code (adresse https://…) figure dans « domaines_declares » de la fiche ;
+#   2. chaque service Google utilisé (Drive, Sheets, appels extérieurs) figure dans « autorisations_google » de la fiche ;
+#   3. aucun identifiant réel (dossier, feuille), aucune clé, aucune messagerie/agenda/contacts, aucune évaluation de texte.
+# Rien n'est contourné : sans déclaration, un .gs est refusé comme tout autre fichier hors liste.
+GS_REFUS = [
+    (re.compile(r"\beval\s*\(|\bnew\s+Function\s*\(|(?<![\w.])Function\s*\(\s*[\"'`]"), "évaluation de texte comme du code (eval, Function)"),
+    (re.compile(r"\b(?:GmailApp|MailApp|ContactsApp|CalendarApp|GroupsApp|AdminDirectory|AdminReports|Gmail\s*\.\s*Users)\b"),
+     "accès à la messagerie, à l'agenda ou aux contacts (non autorisé pour une application de la bibliothèque)"),
+    (re.compile(r"\b(?:openById|getFolderById|getFileById|openByUrl|getFolders?ByName)\s*\(\s*[\"'`][A-Za-z0-9_-]{15,}[\"'`]"),
+     "identifiant réel de dossier, de fichier ou de feuille écrit dans le code (il doit être créé ou saisi par l'installateur)"),
+]
+GS_ALERTE = [
+    (re.compile(r"\bUrlFetchApp\b"), "appel à un site extérieur (UrlFetchApp) : le validateur vérifie que chaque site cité est déclaré"),
+    (re.compile(r"\bSession\s*\.\s*get(?:Active|Effective)User\b"), "lecture de l'adresse de l'utilisateur du service (Session.getActiveUser)"),
+    (re.compile(r"\bScriptApp\b"), "usage de ScriptApp (déclencheurs, jetons) : à relire"),
+    (re.compile(r"\bPropertiesService\b"), "usage de PropertiesService : le validateur vérifie qu'aucune clé n'y est écrite en dur"),
+    (re.compile(r"(?<![\w.$])atob\s*\(|Utilities\s*\.\s*base64Decode"), "décodage de texte encodé : à relire"),
+]
+GS_AUTORISATIONS = [
+    ("drive", re.compile(r"\b(?:DriveApp|DocumentApp|Drive\s*\.\s*(?:Files|Permissions))\b")),
+    ("sheets", re.compile(r"\b(?:SpreadsheetApp|Sheets\s*\.\s*Spreadsheets)\b")),
+    ("urlfetch", re.compile(r"\bUrlFetchApp\b")),
+]
+GS_URL = re.compile(r"https?://([A-Za-z0-9.-]+)", re.I)
+AUTORISATIONS_CONNUES = ("drive", "sheets", "urlfetch")
+
+
+def _hote_declare(hote, domaines):
+    """Un site est déclaré s'il est listé tel quel ou s'il est un sous-domaine d'un site listé (« googleapis.com » couvre « www.googleapis.com »)."""
+    h = hote.lower().rstrip(".")
+    return any(h == d or h.endswith("." + d) for d in domaines)
+
+
+def _analyser_gs(texte, res, service):
+    """Fichier Apps Script d'une application déclarant un service Google. `service` = {"domaines": [...], "autorisations": [...]}."""
+    domaines = [d.lower().strip() for d in (service.get("domaines") or []) if isinstance(d, str)]
+    for motif, libelle in GS_REFUS:
+        m = motif.search(texte)
+        if m:
+            res["refus"].append("le script contient : %s (ligne %d)." % (libelle, texte.count("\n", 0, m.start()) + 1))
+    inconnus = []
+    for m in GS_URL.finditer(texte):
+        hote = m.group(1)
+        if not _hote_declare(hote, domaines) and hote.lower() not in inconnus:
+            inconnus.append(hote.lower())
+    if inconnus:
+        res["refus"].append("le script contacte des sites non déclarés dans la fiche (« domaines_declares ») : %s." % ", ".join(inconnus[:6]))
+    for motif, libelle in GS_ALERTE:
+        if motif.search(texte):
+            res["alertes"].append("le script contient : %s." % libelle)
+    _, c = _vd().epurer_texte(texte)
+    if c["cle"]:
+        res["refus"].append("clé, jeton ou mot de passe apparent dans le script (%d) : l'auteur doit le révoquer." % c["cle"])
+    if c["marquage"]:
+        res["refus"].append("mention de protection dans le script : la bibliothèque est « NON PROTÉGÉ ».")
+    for k, lib in (("courriel", "adresse(s) de messagerie"), ("telephone", "numéro(s) de téléphone"), ("ip", "adresse(s) IP")):
+        if c[k]:
+            res["alertes"].append("le script comprend %d %s." % (c[k], lib))
+    res["alertes"] += repere_consignes(texte, "le script")
+    res.setdefault("autorisations_detectees", set()).update(a for a, motif in GS_AUTORISATIONS if motif.search(texte))
+    res["domaines_cites"] = sorted(set(res.get("domaines_cites", [])) | {m.group(1).lower() for m in GS_URL.finditer(texte)})
+
+
+def _est_gs(nom):
+    b = nom.lower()
+    return b.endswith(".gs") or b.endswith(".gs.txt")
+
+
+def _analyser_fichier_application(nom, ext, octets, res, service=None):
     """Analyse d'un fichier de l'archive. Renvoie les octets finaux (modifiés seulement si des métadonnées de personne sont anonymisées)."""
-    genre = APP_EXT[ext]
+    genre = "gs" if _est_gs(nom) else APP_EXT[ext]
     sous = {"refus": [], "alertes": [], "anonymises": {}}
+    if genre == "gs" and service is None:
+        sous["refus"].append("fichier Apps Script non accepté : l'application ne déclare pas de service Google "
+                             "(capacité « service-google », « domaines_declares » et « autorisations_google » dans la fiche).")
+        genre = "refuse"
     final = octets
     if ext in APP_SIGNATURES and not any(octets.startswith(sig) for sig in APP_SIGNATURES[ext]):
         sous["refus"].append("le contenu réel ne correspond pas à l'extension %s." % ext)
@@ -654,7 +729,7 @@ def _analyser_fichier_application(nom, ext, octets, res):
         sous["refus"].append("le contenu réel ne correspond pas à l'extension .webp.")
     elif genre == "html":
         final = _analyser_html(octets, sous, application=True)
-    elif genre in ("js", "json", "css", "texte"):
+    elif genre in ("js", "json", "css", "texte", "gs"):
         try:
             texte = octets.decode("utf-8-sig")
         except UnicodeDecodeError:
@@ -663,7 +738,9 @@ def _analyser_fichier_application(nom, ext, octets, res):
         if texte is not None and b"\x00" in octets:
             sous["refus"].append("le fichier contient des octets nuls : ce n'est pas un fichier texte.")
         elif texte is not None:
-            if genre == "js":
+            if genre == "gs":
+                _analyser_gs(texte, sous, service)
+            elif genre == "js":
                 _analyser_code_application(texte, "le script", sous)
             elif genre == "json":
                 try:
@@ -693,6 +770,10 @@ def _analyser_fichier_application(nom, ext, octets, res):
         res["anonymises"][k] = res["anonymises"].get(k, 0) + v
     if "capacites_detectees" in sous:
         res.setdefault("capacites_detectees", set()).update(sous["capacites_detectees"])
+    if "autorisations_detectees" in sous:
+        res.setdefault("autorisations_detectees", set()).update(sous["autorisations_detectees"])
+    if "domaines_cites" in sous:
+        res["domaines_cites"] = sorted(set(res.get("domaines_cites", [])) | set(sous["domaines_cites"]))
     return final
 
 
@@ -710,7 +791,7 @@ def _zip_canonique(entrees):
     return sortie.getvalue()
 
 
-def _analyser_application(octets, res):
+def _analyser_application(octets, res, service=None):
     """Archive .zip d'une application. Renvoie les octets finaux (archive canonique)."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(octets))
@@ -780,9 +861,11 @@ def _analyser_application(octets, res):
         if not donnees:
             res["refus"].append("« %s » : fichier vide." % rel[:80])
             continue
-        entrees[rel] = _analyser_fichier_application(rel, ext, donnees, res)
+        entrees[rel] = _analyser_fichier_application(rel, ext, donnees, res, service)
     capacites = set(res.get("capacites_detectees", set()))
     res["capacites_detectees"] = sorted(capacites)
+    res["autorisations_detectees"] = sorted(res.get("autorisations_detectees", set()))
+    res["fichiers_gs"] = sorted(n for n in entrees if _est_gs(n))
     res["fichiers_archive"] = sorted(entrees)
     if res["refus"]:
         return octets
@@ -1070,7 +1153,7 @@ def _remplacer_xmp(octets):
 
 
 # -- point d'entrée par fichier -------------------------------------------------------------------------------
-def analyser_fichier(nom_origine, octets, application=False):
+def analyser_fichier(nom_origine, octets, application=False, service=None):
     nom = nom_sur(nom_origine)
     ext = ("." + nom.rsplit(".", 1)[-1].lower()) if "." in nom else ""
     res = {"nom_origine": str(nom_origine), "nom": nom, "extension": ext, "type": None, "taille_origine": len(octets),
@@ -1090,7 +1173,7 @@ def analyser_fichier(nom_origine, octets, application=False):
             res["refus"].append("le contenu réel ne correspond pas à l'extension .zip.")
         else:
             try:
-                final = _analyser_application(octets, res)
+                final = _analyser_application(octets, res, service)
             except (ValueError, RuntimeError, MemoryError, zipfile.BadZipFile, OSError) as e:
                 res["refus"].append("analyse impossible : %s." % e)
                 final = octets
@@ -1128,7 +1211,7 @@ def analyser_fichier(nom_origine, octets, application=False):
     return res
 
 
-def analyser_lot(fichiers, declarees=None, application=False):
+def analyser_lot(fichiers, declarees=None, application=False, service=None):
     """fichiers : liste de (nom, octets). declarees : liste de {nom, taille, sha256} annoncée par le dépôt (facultatif).
     Renvoie {"refus": [...], "alertes": [...], "fichiers": [...], "taille_totale": n}."""
     lot = {"refus": [], "alertes": [], "fichiers": [], "taille_totale": 0}
@@ -1142,7 +1225,7 @@ def analyser_lot(fichiers, declarees=None, application=False):
         lot["refus"].append("pièces jointes trop lourdes : %.1f Mo (maximum %d Mo par dépôt)." % (total / 1048576, MAX_TOTAL // 1048576))
     utilises = set()
     for nom, octets in fichiers[:MAX_FICHIERS]:
-        r = analyser_fichier(nom, octets, application=application)
+        r = analyser_fichier(nom, octets, application=application, service=service)
         base, point, ext = r["nom"].rpartition(".")
         n = 2
         while r["nom"].lower() in utilises:
@@ -1166,6 +1249,9 @@ def analyser_lot(fichiers, declarees=None, application=False):
             if h not in annoncees:
                 lot["alertes"].append("« %s » : pièce jointe non annoncée par le dépôt." % r["nom"])
     lot["capacites_detectees"] = sorted({c for r in lot["fichiers"] for c in r.get("capacites_detectees", [])})
+    lot["autorisations_detectees"] = sorted({c for r in lot["fichiers"] for c in r.get("autorisations_detectees", [])})
+    lot["fichiers_gs"] = sorted({c for r in lot["fichiers"] for c in r.get("fichiers_gs", [])})
+    lot["domaines_cites"] = sorted({c for r in lot["fichiers"] for c in r.get("domaines_cites", [])})
     return lot
 
 
