@@ -5,7 +5,7 @@ Module commun au skill « valider-depot » et au robot de la bibliothèque : le 
 règles, tourne chez le validateur puis à la fusion. Il ne fait AUCUN accès réseau, n'exécute aucun
 fichier analysé et n'utilise que la bibliothèque standard de Python.
 
-Types acceptés : .docx, .xlsx, .pptx, .pdf et .html (outil autonome : une seule page, sans aucune connexion).
+Types acceptés : .docx, .xlsx, .pptx, .pdf, .html, .png et .topojson (outil autonome : une seule page, sans aucune connexion).
 Tout le reste est refusé (anciens formats .doc/.xls/.ppt, fichiers à macros, archives, exécutables, fichiers
 chiffrés).
 
@@ -39,7 +39,8 @@ RATIO_MAX = 100                        # rapport de compression suspect (au-del�
 MAX_FLUX_PDF = 64 * 1024 * 1024
 MAX_FLUX_PDF_TOTAL = 256 * 1024 * 1024
 
-EXT_ACCEPTEES = {".docx": "docx", ".xlsx": "xlsx", ".pptx": "pptx", ".pdf": "pdf", ".html": "html", ".htm": "html"}
+EXT_ACCEPTEES = {".docx": "docx", ".xlsx": "xlsx", ".pptx": "pptx", ".pdf": "pdf", ".html": "html", ".htm": "html",
+                 ".png": "png", ".topojson": "topojson"}   # png (logos, insignes) et fond de carte : pour les skills et projets
 EXT_ANCIENNES = {".doc": "Word", ".xls": "Excel", ".ppt": "PowerPoint", ".dot": "Word", ".xlt": "Excel", ".pps": "PowerPoint"}
 EXT_MACROS = {".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm", ".ppsm", ".xlam", ".ppam", ".sldm"}
 NOMS_TYPE = {"docx": "Word", "xlsx": "Excel", "pptx": "PowerPoint", "pdf": "PDF", "html": "HTML"}
@@ -643,6 +644,66 @@ def _analyser_code_application(code, source, res, entete_permis=True):
     res.setdefault("capacites_detectees", set()).update(x for x in APP_CAPACITE.findall(a_scanner) if x in CAPACITES_CONNUES)
 
 
+# -- images PNG et fonds de carte (skills et projets) ---------------------------------------------------------------
+PNG_RETIRES = (b"tEXt", b"iTXt", b"zTXt", b"eXIf", b"tIME")   # texte libre, métadonnées d'appareil, date : retirés sans toucher à l'image
+PNG_MAX = 1_500_000
+
+
+def _analyser_png(octets, res):
+    """PNG : structure vérifiée chunk par chunk ; les métadonnées (texte, EXIF, date) sont retirées, l'image reste identique."""
+    import struct
+    import zlib
+    if len(octets) > PNG_MAX:
+        raise ValueError("image trop lourde (%d Ko, maximum %d Ko)" % (len(octets) // 1000, PNG_MAX // 1000))
+    pos, sortie, vus, retires = 8, [octets[:8]], [], 0
+    while pos < len(octets):
+        if pos + 12 > len(octets):
+            raise ValueError("fichier PNG tronqué")
+        (n,) = struct.unpack(">I", octets[pos:pos + 4])
+        kind = octets[pos + 4:pos + 8]
+        data = octets[pos + 8:pos + 8 + n]
+        crc = octets[pos + 8 + n:pos + 12 + n]
+        if len(data) != n or len(crc) != 4 or zlib.crc32(kind + data) & 0xFFFFFFFF != struct.unpack(">I", crc)[0]:
+            raise ValueError("fichier PNG corrompu")
+        vus.append(kind)
+        if kind in PNG_RETIRES:
+            retires += 1
+        else:
+            sortie.append(octets[pos:pos + 12 + n])
+        pos += 12 + n
+        if kind == b"IEND":
+            break
+    if not vus or vus[0] != b"IHDR" or vus[-1] != b"IEND" or b"IDAT" not in vus:
+        raise ValueError("fichier PNG incomplet")
+    if pos != len(octets):
+        raise ValueError("données après la fin de l'image PNG")
+    if retires:
+        res["anonymises"]["metadonnees_image"] = retires
+        res["alertes"].append("%d bloc(s) de métadonnées retiré(s) de l'image (texte, date, EXIF)." % retires)
+    return b"".join(sortie)
+
+
+def _analyser_topojson(octets, res):
+    """Fond de carte TopoJSON : JSON valide de type Topology, sans coordonnées de personne ni adresse."""
+    import json
+    if len(octets) > 1_000_000:
+        raise ValueError("fond de carte trop lourd (%d Ko, maximum 1000 Ko)" % (len(octets) // 1000))
+    try:
+        texte = octets.decode("utf-8")
+        data = json.loads(texte)
+    except (UnicodeDecodeError, ValueError):
+        raise ValueError("fond de carte illisible (JSON UTF-8 attendu)")
+    if not isinstance(data, dict) or data.get("type") != "Topology" or "arcs" not in data or "objects" not in data:
+        raise ValueError("ce fichier n'est pas un fond de carte TopoJSON (type « Topology », « arcs » et « objects » attendus)")
+    _, c = _vd().epurer_texte(texte)
+    for cle, lib in (("courriel", "adresse(s) de messagerie"), ("telephone", "numéro(s) de téléphone"), ("cle", "clé(s) apparente(s)")):
+        if c[cle]:
+            res["refus"].append("le fond de carte contient %d %s." % (c[cle], lib))
+    if "http://" in texte or "https://" in texte:
+        res["alertes"].append("le fond de carte contient des adresses web : à vérifier.")
+    return octets
+
+
 # -- service Google déclaré (Apps Script) ----------------------------------------------------------------------------
 # Une application peut s'appuyer sur un service Google Apps Script PROPRE À CHAQUE INSTALLATION (capacité « service-google »).
 # Les fichiers .gs (ou .gs.txt) sont alors acceptés, mais seulement sous trois conditions, toutes contrôlées par le robot :
@@ -1182,14 +1243,16 @@ def analyser_fichier(nom_origine, octets, application=False, service=None):
     elif application:
         res["refus"].append("une application se dépose dans un seul fichier .zip (reçu : %s)." % (ext or "sans extension"))
     elif ext not in EXT_ACCEPTEES:
-        res["refus"].append("type de fichier non accepté (%s). Acceptés : .docx, .xlsx, .pptx, .pdf, .html." % (ext or "sans extension"))
+        res["refus"].append("type de fichier non accepté (%s). Acceptés : .docx, .xlsx, .pptx, .pdf, .html, .png, .topojson." % (ext or "sans extension"))
     elif not octets:
         res["refus"].append("fichier vide.")
     else:
         type_ = EXT_ACCEPTEES[ext]
         res["type"] = type_
-        if type_ == "html":
-            signature_ok = True            # le type réel est vérifié par l'analyse HTML elle-même
+        if type_ in ("html", "topojson"):
+            signature_ok = True            # le type réel est vérifié par l'analyse du contenu elle-même
+        elif type_ == "png":
+            signature_ok = octets[:8] == b"\x89PNG\r\n\x1a\n"
         else:
             signature_ok = octets[:4] == b"PK\x03\x04" if type_ != "pdf" else b"%PDF-" in octets[:1024]
         if not signature_ok:
@@ -1200,7 +1263,9 @@ def analyser_fichier(nom_origine, octets, application=False, service=None):
         else:
             try:
                 final = (_analyser_pdf(octets, res) if type_ == "pdf" else
-                         _analyser_html(octets, res) if type_ == "html" else _analyser_ooxml(octets, type_, res))
+                         _analyser_html(octets, res) if type_ == "html" else
+                         _analyser_png(octets, res) if type_ == "png" else
+                         _analyser_topojson(octets, res) if type_ == "topojson" else _analyser_ooxml(octets, type_, res))
             except (ValueError, RuntimeError, MemoryError) as e:
                 res["refus"].append("analyse impossible : %s." % e)
                 final = octets
