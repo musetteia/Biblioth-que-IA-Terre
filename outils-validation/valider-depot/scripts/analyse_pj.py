@@ -608,6 +608,29 @@ APP_ALERTE_CODE = [
     (re.compile(r"document\s*\.\s*cookie"), "lecture ou écriture de cookies"),
 ]
 APP_URL_CODE = re.compile(r"""https?://|(?<![\w:])["'`]\s*//[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+""", re.I)
+# Identifiants d'espaces de noms XML : du texte écrit dans un fichier produit par l'application (export Word, Excel…),
+# jamais une connexion. Liste FERMÉE, comparée à l'identique et seulement entre guillemets : toute autre adresse reste refusée.
+ESPACES_DE_NOMS_XML = (
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+    "http://schemas.openxmlformats.org/package/2006/content-types",
+    "http://schemas.openxmlformats.org/package/2006/relationships",
+    "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties",
+    "http://schemas.openxmlformats.org/package/2006/metadata/core-properties",
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
+    "http://purl.org/dc/elements/1.1/",
+    "http://purl.org/dc/terms/",
+    "http://www.w3.org/2001/XMLSchema-instance",
+)
+_ESPACE_DE_NOMS = re.compile(r"""(?<=["'])(?:%s)(?=\\?["'])""" % "|".join(re.escape(x) for x in sorted(ESPACES_DE_NOMS_XML, key=len, reverse=True)))
+
+
+def _sans_espaces_de_noms(code):
+    """Remplace chaque identifiant toléré (entre guillemets, à l'identique) par un texte neutre de même nombre de lignes."""
+    return _ESPACE_DE_NOMS.sub("espace-de-noms-xml", code)
+
+
 APP_CAPACITE = re.compile(r"""\buse\s*\(\s*["']([A-Za-z_]+)["']\s*\)""")
 CAPACITES_CONNUES = ("sample", "db")
 
@@ -629,9 +652,12 @@ def _analyser_code_application(code, source, res, entete_permis=True):
     for motif, libelle in HTML_REFUS_CODE_APP:
         if motif.search(a_scanner):
             res["refus"].append("%s contient : %s. Une application ne doit contacter aucun serveur ni évaluer de texte comme du code." % (source, libelle))
-    m = APP_URL_CODE.search(a_scanner)
+    sans_ns = _sans_espaces_de_noms(a_scanner)
+    if sans_ns != a_scanner:
+        res["alertes"].append("%s contient des identifiants d'espaces de noms XML (fabrication d'un fichier Word ou équivalent) : tolérés, ce ne sont pas des connexions." % source)
+    m = APP_URL_CODE.search(sans_ns)
     if m:
-        ligne = a_scanner.count("\n", 0, m.start()) + 1
+        ligne = sans_ns.count("\n", 0, m.start()) + 1
         res["refus"].append("%s contient une adresse distante (ligne %d) : une application doit fonctionner avec les seuls fichiers de l'archive "
                             "(bibliothèques, polices et données embarquées, pas de CDN)." % (source, ligne))
     for motif, libelle in APP_ALERTE_CODE:
@@ -1326,7 +1352,7 @@ def controles_acceptes(type_):
     if type_ == "pdf":
         return base + ["aucun JavaScript, aucun lancement de programme"]
     if type_ == "application":
-        return ["archive saine (aucun chemin piégé, aucune bombe, extensions autorisées uniquement)", "aucune adresse distante dans le code ni dans les ressources",
+        return ["archive saine (aucun chemin piégé, aucune bombe, extensions autorisées uniquement)", "aucune adresse distante dans le code ni dans les ressources (hors identifiants d'espaces de noms XML, tolérés et signalés)",
                 "aucune évaluation de texte comme du code, aucune connexion réseau directe", "aucun mot de passe, aucune mention de protection",
                 "métadonnées de personnes anonymisées"]
     if type_ == "html":

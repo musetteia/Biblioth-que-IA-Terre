@@ -219,6 +219,16 @@ try:
         p2.uncheck("input[name=capacites][value=service-google]")
         verifier("service Google décoché : champs et engagement rétablis", not p2.locator("#champ-google").is_visible() and p2.locator("[data-engagement=seul-appel-claude]").is_visible())
         p2.check("[data-engagement=seul-appel-claude] input")   # l'engagement masqué a été décoché : on le recoche (attestation à refaire)
+        # Application autonome : « Rien » est exclusif et rétablit l'engagement « aucun appel réseau ».
+        p2.check("input[name=capacites][value=sample]"); p2.check("input[name=capacites][value=aucune]")
+        verifier("« Rien » décoche les autres capacités", not p2.is_checked("input[name=capacites][value=sample]") and p2.is_checked("input[name=capacites][value=aucune]"))
+        verifier("« Rien » : engagement « aucun appel réseau » affiché, « seul appel : Claude » masqué",
+                 p2.locator("[data-engagement=aucun-appel-reseau]").is_visible() and not p2.locator("[data-engagement=seul-appel-claude]").is_visible())
+        p2.check("input[name=capacites][value=db]")
+        verifier("cocher une capacité décoche « Rien »", not p2.is_checked("input[name=capacites][value=aucune]") and p2.is_checked("input[name=capacites][value=db]"))
+        verifier("… et l'engagement « seul appel : Claude » revient", p2.locator("[data-engagement=seul-appel-claude]").is_visible() and not p2.locator("[data-engagement=aucun-appel-reseau]").is_visible())
+        p2.uncheck("input[name=capacites][value=db]")
+        p2.check("[data-engagement=seul-appel-claude] input")   # masqué puis réaffiché : attestation à refaire
         p2.check("input[name=capacites][value=sample]"); p2.check("input[name=capacites][value=db]")
         p2.click("button[type=submit]")
         p2.wait_for_selector("#resultat:not([hidden])")

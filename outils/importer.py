@@ -109,6 +109,8 @@ def lire_proposition(chemin, vocab):
             problemes.append("Indiquez au moins une capacité demandée par l'application (valeurs autorisées : %s)." % ", ".join(vocab["capacites"]))
         elif len(set(capacites)) != len(capacites):
             problemes.append("Une capacité est indiquée deux fois.")
+        elif "aucune" in capacites and len(capacites) > 1:
+            problemes.append("« aucune » ne se combine avec aucune autre capacité.")
         dom, aut = donnees.get("domaines_declares"), donnees.get("autorisations_google")
         if isinstance(capacites, list) and "service-google" in capacites:
             if not isinstance(dom, list) or len(dom) > 10 or any(not isinstance(x, str) or not HOTE.match(x) for x in dom) or len(set(dom)) != len(dom):
@@ -233,6 +235,12 @@ def installation(d, vocab, nom_principal, exemple_entree, exemple_sortie):
                   "Envoyez ce message : « %s »" % message_installation(d.get("capacites") or []),
                   "Ouvrez l'artefact créé. La première fois, la page demande l'autorisation d'utiliser Claude : chaque appel compte sur votre forfait Claude, comme un message dans le chat.",
                   "Utilisez d'abord des données fictives : l'application tourne chez vous, et ses données restent dans votre compte."]
+        if (d.get("capacites") or []) == ["aucune"]:
+            # Application autonome : ni IA ni connexion, elle s'ouvre directement dans un navigateur.
+            commun = [commun[0],
+                      "Ouvrez `index.html` dans un navigateur récent : l'application fonctionne seule, sans IA ni connexion, et n'utilise aucun forfait.",
+                      "Lisez le mode d'emploi fourni dans l'archive, s'il y en a un.",
+                      "Utilisez d'abord des données fictives. Ce que vous saisissez reste dans le navigateur de cet appareil : effacer ses données l'efface aussi, pensez à sauvegarder."]
         if "service-google" in (d.get("capacites") or []):
             # Application avec service Google propre à chaque installation : étapes spécifiques, avec la liste de ce que le service peut faire.
             aut = [vocab["autorisations_google"][a] for a in d.get("autorisations_google") or []]

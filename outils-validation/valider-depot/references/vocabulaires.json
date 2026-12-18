@@ -57,8 +57,9 @@
     "version-simplifiee": "Version simplifiée de"
   },
   "capacites": {
+    "aucune": "Rien : l'application fonctionne seule, sans IA ni connexion (ses données restent dans le navigateur de l'appareil)",
     "sample": "Appel à Claude (l'application fait jouer ou répondre Claude)",
-    "db": "Base de données (l'application enregistre des données chez l'utilisateur)",
+    "db": "Base de données de Claude (l'application enregistre des données par le service de l'artefact, pas dans le seul navigateur)",
     "service-google": "Service Google (Apps Script) propre à chaque installation : l'application s'appuie sur un service que vous déployez dans votre propre compte Google"
   },
   "autorisations_google": {

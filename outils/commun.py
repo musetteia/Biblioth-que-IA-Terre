@@ -48,7 +48,7 @@ HOTE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
 
 
 def controles_requis(type_projet, capacites=None):
-    if type_projet == "application":
+    if type_projet == "application" and list(capacites or []) != ["aucune"]:   # « aucune » : application autonome, engagements d'origine
         return list(CONTROLES_APPLICATION_GOOGLE if "service-google" in (capacites or []) else CONTROLES_APPLICATION)
     return list(CONTROLES_BASE)
 
