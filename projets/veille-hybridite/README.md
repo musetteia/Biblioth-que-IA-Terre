@@ -6,7 +6,7 @@ usage: recherche-veille
 ia_compatibles: [claude]
 langue: fr
 niveau: intermediaire
-statut: propose
+statut: relu
 version: 0.1
 donnees: sources-ouvertes
 filiation: original
@@ -15,7 +15,7 @@ licence: "[à définir]"
 etiquettes: [veille, hybridite, carte, renseignement-ouvert]
 controles: [aucune-donnee-protegee, sources-citees, aucun-nom-adresse]
 auteur: "Adrian"
-relu_par: "[pas encore relu]"
+relu_par: "Adrian"
 ---
 
 ## Le problème résolu

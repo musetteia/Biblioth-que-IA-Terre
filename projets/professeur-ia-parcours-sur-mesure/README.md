@@ -6,7 +6,7 @@ usage: preparation-pedagogie
 ia_compatibles: [claude]
 langue: fr
 niveau: debutant
-statut: propose
+statut: relu
 version: 0.1
 donnees: sources-ouvertes
 filiation: original
@@ -15,7 +15,7 @@ licence: "[à définir]"
 etiquettes: [apprentissage, cours, parcours, vibecoding, suivi]
 controles: [aucune-donnee-protegee, sources-citees, aucun-nom-adresse]
 auteur: "Adrian"
-relu_par: "[pas encore relu]"
+relu_par: "Adrian"
 ---
 
 ## Le problème résolu
