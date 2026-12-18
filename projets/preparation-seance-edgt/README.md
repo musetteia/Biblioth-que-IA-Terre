@@ -6,7 +6,7 @@ usage: preparation-pedagogie
 ia_compatibles: [claude]
 langue: fr
 niveau: debutant
-statut: propose
+statut: relu
 version: 0.1
 donnees: exemples-fictifs
 filiation: original
@@ -15,7 +15,7 @@ licence: "[à définir]"
 etiquettes: [presentation, powerpoint, preparation, pedagogie]
 controles: [aucune-donnee-reelle, exemples-fictifs, aucun-nom-adresse, aucun-appel-reseau]
 auteur: "Adrian"
-relu_par: "[pas encore relu]"
+relu_par: "Adrian"
 ---
 
 ## Le problème résolu
