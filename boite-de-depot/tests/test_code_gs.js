@@ -106,6 +106,31 @@ const piege = Buffer.from('PK\x03\x04' + '0612345678 06 12 34 56 78 192.168.1.1 
 w = monde(PROPS()); t = jeton(w, A);
 w.post({ adresse: A, jeton: t, p: depot({ pieces_jointes: [pj('a.docx', piege)] }) });
 ok('épuration de texte ne touche pas aux pièces jointes', Buffer.from(JSON.parse(w.fichiers[0].c).pieces_jointes[0].contenu_b64, 'base64').equals(piege));
+// Images PNG et fonds de carte TopoJSON
+const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), crypto.randomBytes(3000)]);
+const topo = Buffer.from(JSON.stringify({ type: 'Topology', objects: { pays: { type: 'GeometryCollection', geometries: [] } }, arcs: [[[0, 0], [1, 1]]], note: 'département é' }), 'utf8');
+w = monde(PROPS()); t = jeton(w, A);
+r = w.post({ adresse: A, jeton: t, p: depot({ pieces_jointes: [pj('insigne.png', png), pj('fond.topojson', topo)] }) });
+ok('image .png et fond de carte .topojson acceptés', r.ok === true, r);
+f = JSON.parse(w.fichiers[0].c);
+ok('png et topojson intacts (octets identiques)', f.pieces_jointes.length === 2 && Buffer.from(f.pieces_jointes[0].contenu_b64, 'base64').equals(png) && Buffer.from(f.pieces_jointes[1].contenu_b64, 'base64').equals(topo));
+ok('png accepté pour un projet et un prompt', ['projet', 'prompt'].every(ty => { const x = monde(PROPS()); const tt = jeton(x, A); return x.post({ adresse: A, jeton: tt, p: depot({ type: ty, pieces_jointes: [pj('a.png', png)] }) }).ok === true; }));
+ok('1,5 Mo de png juste acceptés', (() => { const x = monde(PROPS()); const tt = jeton(x, A); return x.post({ adresse: A, jeton: tt, p: depot({ pieces_jointes: [pj('g.png', Buffer.concat([png.subarray(0, 8), Buffer.alloc(1500000 - 8)]))] }) }).ok === true; })());
+w = monde(PROPS());
+const essaisImages = [
+  ['faux png (contenu zip)', [pj('a.png', zip)]], ['faux png (gif)', [pj('a.png', Buffer.from('GIF89a' + 'x'.repeat(50)))]],
+  ['png de plus de 1,5 Mo', [pj('g.png', Buffer.concat([png.subarray(0, 8), Buffer.alloc(1500001 - 8)]))]],
+  ['.jpg', [pj('a.jpg', Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6]))]],
+  ['topojson : JSON illisible', [pj('a.topojson', Buffer.from('{pas du json'))]],
+  ['topojson : GeoJSON au lieu de TopoJSON', [pj('a.topojson', Buffer.from(JSON.stringify({ type: 'FeatureCollection', features: [] })))]],
+  ['topojson : tableau', [pj('a.topojson', Buffer.from('[1,2]'))]],
+  ['topojson : sans arcs', [pj('a.topojson', Buffer.from(JSON.stringify({ type: 'Topology', objects: {} })))]],
+  ['topojson de plus de 1 Mo', [pj('a.topojson', Buffer.from(JSON.stringify({ type: 'Topology', objects: {}, arcs: [], x: 'a'.repeat(1000001) })))]],
+  ['.geojson', [pj('a.geojson', topo)]],
+  ['png pour une application', [pj('a.png', png)], 'application'],
+  ['topojson pour une application', [pj('a.topojson', topo)], 'application'],
+];
+for (const [nom, liste, ty] of essaisImages) { const tt = jeton(w, A); const n = w.fichiers.length; const x = w.post({ adresse: A, jeton: tt, p: depot(Object.assign({ pieces_jointes: liste }, ty ? { type: ty } : {})) }); ok('refusé : ' + nom, x.ok === false && w.fichiers.length === n, x); }
 w = monde(PROPS());
 const essais = [
   ['extension .exe', [pj('a.exe', zip)]], ['extension .docm', [pj('a.docm', zip)]], ['ancien format .doc', [pj('a.doc', zip)]],

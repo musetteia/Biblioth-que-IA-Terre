@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 import shutil
+import subprocess
 import sys
 import zipfile
 from urllib.parse import quote
@@ -30,6 +31,7 @@ PAGES = [
     ("REGLES.md", "regles", "Règles de publication"),
     ("CONTRIBUER.md", "contribuer", "Contribuer"),
 ]
+NOTICE_VALIDATEUR = "outils-validation/LISEZMOI-VALIDATEUR.md"
 TITRES_COURTS = {"debuter": "Débuter", "regles": "Règles", "contribuer": "Contribuer"}
 
 # Pictogrammes au trait (24 x 24), repris de la charte du Cercle IA EdG-T.
@@ -546,6 +548,7 @@ class Constructeur:
                 corps = corps.replace('href="%s"' % f, 'href="%s"' % cible)
             corps = corps.replace('href="guide-mise-aux-normes.md"', 'href="../telechargements/guide-mise-aux-normes.md" download')
             corps = corps.replace('href="preparer-depot.zip"', 'href="../telechargements/preparer-depot.zip" download')
+            corps = corps.replace('href="%s"' % NOTICE_VALIDATEUR, 'href="valider.html"')
             contenu = '<article class="doc doc-page">%s</article>' % corps
             self.page(SITE / "pages" / ("%s.html" % slug), "%s — %s" % (titre, self.site["nom"]), contenu, "../", slug, classe="page-doc")
 
@@ -561,6 +564,52 @@ class Constructeur:
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             z.writestr(info, octets)
+
+    def date_git(self, chemin=None):
+        """Date (AAAA-MM-JJ) de la dernière modification enregistrée dans Git : de tout le dépôt, ou d'un dossier. Vide sans Git."""
+        try:
+            r = subprocess.run(["git", "log", "-1", "--format=%ad", "--date=short"] + (["--", chemin] if chemin else []),
+                               cwd=str(RACINE), capture_output=True, text=True, encoding="utf-8", timeout=20)
+        except Exception:
+            return ""
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    def construire_validateur(self):
+        """Page des validateurs : le skill valider-depot à télécharger (fabriqué à partir de son dossier, donc toujours à jour), ses dates et sa notice."""
+        source = RACINE / "outils-validation" / "valider-depot"
+        notice = RACINE / NOTICE_VALIDATEUR
+        if not source.is_dir() or not notice.is_file():
+            return
+        cible = SITE / "telechargements"
+        cible.mkdir(exist_ok=True)
+        with zipfile.ZipFile(str(cible / "valider-depot.zip"), "w", zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(source.rglob("*")):
+                if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc":
+                    info = zipfile.ZipInfo("valider-depot/" + f.relative_to(source).as_posix(), date_time=(2026, 1, 1, 0, 0, 0))
+                    info.compress_type = zipfile.ZIP_DEFLATED
+                    info.external_attr = 0o644 << 16
+                    z.writestr(info, f.read_bytes())
+        d_site, d_skill = self.date_git(), self.date_git("outils-validation/valider-depot")
+        dates = ""
+        if d_site and d_skill:
+            dates = ('<p class="dates-validateur">Dernière mise à jour du site : <strong>%s</strong>.<br>Dernière modification du skill valider-depot : <strong>%s</strong>.</p>'
+                     '<p class="doux">Le fichier proposé ici est refabriqué à chaque mise à jour du site : il est toujours identique à la version en service. '
+                     'Si la date de modification du skill est postérieure à votre dernière installation, réinstallez-le.</p>'
+                     % (echapper(self.date_lisible(d_site)), echapper(self.date_lisible(d_skill))))
+        encart = (
+            '<section class="encart-guide" aria-labelledby="validateur-titre">'
+            '<h2 id="validateur-titre">Le skill des validateurs : valider-depot</h2>'
+            '<p>Cette page s\'adresse aux validateurs de la bibliothèque. Le skill contrôle un dépôt reçu par courriel, l\'épure, complète la fiche et produit le fichier validé.</p>'
+            '<p class="telechargement"><a class="bouton bouton-guide" href="../telechargements/valider-depot.zip" download>Télécharger valider-depot (.zip)</a></p>'
+            + dates + '</section>'
+        )
+        corps = rendre(notice.read_text(encoding="utf-8"))
+        adresse = "https://github.com/musetteia/Biblioth-que-IA-Terre/raw/main/outils-validation/valider-depot.zip"
+        corps = corps.replace(adresse, '<a href="../telechargements/valider-depot.zip" download>valider-depot.zip</a>')
+        for f, slug, _ in self.pages_docs:
+            corps = corps.replace('href="%s"' % f, 'href="%s.html"' % slug)
+        contenu = encart + '<article class="doc doc-page">%s</article>' % corps
+        self.page(SITE / "pages" / "valider.html", "Valider un dépôt — %s" % self.site["nom"], contenu, "../", "contribuer", classe="page-doc")
 
     def construire_proposer(self):
         self.copier_guide()
@@ -626,6 +675,7 @@ class Constructeur:
         self.construire_catalogue(projets)
         self.construire_accueil(projets)
         self.construire_docs()
+        self.construire_validateur()
         self.construire_proposer()
         print("Site généré : %d projet(s), %d page(s) de documentation." % (len(projets), len(self.pages_docs)))
         print("Ouvrez site/index.html dans votre navigateur (double-clic).")
