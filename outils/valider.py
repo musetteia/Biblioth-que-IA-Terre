@@ -191,12 +191,14 @@ def valider_projet(projet, tous_ids, vocab):
                 requis.append(controles_requis("application", meta.get("capacites"))[-1])
         else:
             requis = controles_requis(meta.get("type"), meta.get("capacites"))
-        if meta.get("type") == "application" and "aucun-appel-reseau" in controles:
-            rapport.erreur("README.md : « aucun-appel-reseau » est faux pour une application : utilisez « seul-appel-claude » (ou « services-declares » avec un service Google).")
+        autonome = meta.get("type") == "application" and meta.get("capacites") == ["aucune"]
+        if meta.get("type") == "application" and not autonome and "aucun-appel-reseau" in controles:
+            rapport.erreur("README.md : « aucun-appel-reseau » est faux pour une application : utilisez « seul-appel-claude » (ou « services-declares » avec un service Google), ou la capacité « aucune » si elle ne demande rien.")
         if meta.get("type") == "application":
-            mauvais = "seul-appel-claude" if "service-google" in (meta.get("capacites") or []) else "services-declares"
-            if mauvais in controles:
-                rapport.erreur("README.md : l'engagement « %s » ne correspond pas aux capacités déclarées." % mauvais)
+            mauvais = ["seul-appel-claude", "services-declares"] if autonome else ["seul-appel-claude" if "service-google" in (meta.get("capacites") or []) else "services-declares"]
+            for x in mauvais:
+                if x in controles:
+                    rapport.erreur("README.md : l'engagement « %s » ne correspond pas aux capacités déclarées." % x)
         for c in requis:
             if c not in controles:
                 rapport.erreur("README.md : le contrôle « %s » n'est pas attesté (%s). Vérifiez le point, puis ajoutez-le à controles."
@@ -279,8 +281,10 @@ def valider_projet(projet, tous_ids, vocab):
             rapport.erreur("README.md : une application s'installe comme artefact de Claude : ia_compatibles doit valoir [claude].")
         capacites = meta.get("capacites")
         if not isinstance(capacites, list) or not capacites:
-            rapport.erreur("README.md : une application doit déclarer ses capacités (capacites: [sample, db], au moins une).")
+            rapport.erreur("README.md : une application doit déclarer ses capacités (capacites: [sample, db], au moins une ; [aucune] si elle ne demande rien).")
         else:
+            if "aucune" in capacites and len(capacites) > 1:
+                rapport.erreur("README.md : la capacité « aucune » ne se combine avec aucune autre.")
             for c in capacites:
                 if c not in vocab["capacites"]:
                     rapport.erreur("README.md : capacité « %s » inconnue (autorisées : %s)." % (c, ", ".join(vocab["capacites"])))

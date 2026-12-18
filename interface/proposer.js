@@ -85,10 +85,16 @@
   Object.keys(V.capacites || {}).forEach(function (k) {
     capaBoites.appendChild(el('label', { classe: 'case' }, [el('input', { type: 'checkbox', name: 'capacites', value: k }), el('span', { texte: V.capacites[k] })]));
   });
-  capaBoites.addEventListener('change', function () { majApplication(); });
+  capaBoites.addEventListener('change', function (e) {
+    // « Rien » est exclusif : le cocher décoche les autres, cocher autre chose le décoche.
+    if (e.target && e.target.name === 'capacites' && e.target.checked) {
+      capaBoites.querySelectorAll('input[name=capacites]').forEach(function (c) { if (c !== e.target && (e.target.value === 'aucune' || c.value === 'aucune')) { c.checked = false; } });
+    }
+    majApplication();
+  });
   var champCapacites = el('div', { classe: 'champ', id: 'champ-capacites', hidden: 'hidden' }, [
     el('span', { classe: 'champ-titre', id: 'capacites-titre' }, [el('span', { texte: 'Ce que l\'application demande à Claude' }), el('span', { classe: 'requis', texte: ' (obligatoire)' })]),
-    el('p', { classe: 'champ-aide', texte: 'L\'application s\'installe dans le Claude de chaque utilisateur : cochez ce dont elle a besoin (appel à Claude, enregistrement de données). Elle utilisera son compte et son forfait.' }),
+    el('p', { classe: 'champ-aide', texte: 'L\'application s\'installe dans le Claude de chaque utilisateur : cochez ce dont elle a besoin (appel à Claude, enregistrement de données) ; elle utilisera alors son compte et son forfait. Si elle fonctionne seule, sans IA ni connexion, cochez « Rien ».' }),
     capaBoites
   ]);
   // Service Google (Apps Script) propre à chaque installation : sites contactés et services Google utilisés, à déclarer.
@@ -294,7 +300,7 @@
   // Une application : Claude seul, capacités à cocher, engagement « seul appel : Claude » à la place de « aucun appel réseau ».
   // Engagements masqués : une application n'a jamais « aucun appel réseau » ; « seul appel : Claude » ou « connexions déclarées » selon le service Google.
   function engagementsMasques(type, capacites) {
-    if (type !== 'application') { return ['seul-appel-claude', 'services-declares']; }
+    if (type !== 'application' || ((capacites || []).length === 1 && capacites[0] === 'aucune')) { return ['seul-appel-claude', 'services-declares']; }   // application autonome : engagements d'origine
     return (capacites || []).indexOf('service-google') >= 0 ? ['aucun-appel-reseau', 'seul-appel-claude'] : ['aucun-appel-reseau', 'services-declares'];
   }
   function lireDomaines() {
@@ -355,7 +361,7 @@
     if (s.controles.length < 4) { p.push({ id: null, texte: 'Les quatre engagements doivent être cochés.' }); }
     if (s.type !== 'application' && PJ.some(function (x) { return extension(x.nom) === 'zip'; })) { p.push({ id: 'pj-titre', texte: 'Une archive .zip ne se dépose que pour une application : retirez-la ou choisissez le type « Application ».' }); }
     if (s.type === 'application') {
-      if (!s.capacites.length) { p.push({ id: 'capacites-titre', texte: 'Cochez ce que l\'application demande à Claude (au moins une capacité).' }); }
+      if (!s.capacites.length) { p.push({ id: 'capacites-titre', texte: 'Cochez ce que l\'application demande à Claude (au moins une capacité), ou « Rien » si elle fonctionne seule.' }); }
       if (s.capacites.indexOf('service-google') >= 0) {
         if (s.domaines_declares.length > 10 || s.domaines_declares.some(function (d) { return !/^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(d); })) {
           p.push({ id: 'domaines', texte: 'Sites contactés : 10 noms de site au plus, de la forme catalogue.bnf.fr (sans http://, sans chemin).' });

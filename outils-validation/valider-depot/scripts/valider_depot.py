@@ -254,9 +254,9 @@ HOTE = re.compile(r"^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$")
 
 
 def controles_requis(type_projet, capacites=None):
-    if type_projet == "application":
+    if type_projet == "application" and list(capacites or []) != ["aucune"]:
         return CONTROLES_REQUIS_APPLICATION_GOOGLE if "service-google" in (capacites or []) else CONTROLES_REQUIS_APPLICATION
-    return CONTROLES_REQUIS
+    return CONTROLES_REQUIS   # dont l'application autonome (capacité « aucune ») : elle ne contacte rien, pas même Claude
 
 
 def service_declare(d):
@@ -282,12 +282,20 @@ def verifier_application(propre, lot):
     if not isinstance(cap, list) or not cap or any(c not in VOCAB["capacites"] for c in cap) or len(set(cap)) != len(cap):
         problemes.append("« capacites » doit lister au moins une capacité parmi : %s." % ", ".join(VOCAB["capacites"]))
         cap = []
+    if "aucune" in cap and len(cap) > 1:
+        problemes.append("« aucune » ne se combine avec aucune autre capacité : l'application fonctionne seule, ou bien elle demande quelque chose.")
     google = "service-google" in cap
-    if "aucun-appel-reseau" in (propre.get("controles") or []):
-        problemes.append("« aucun-appel-reseau » est faux pour une application : engagement « seul-appel-claude » (ou « services-declares » avec un service Google).")
-    mauvais = "seul-appel-claude" if google else "services-declares"
-    if mauvais in (propre.get("controles") or []):
-        problemes.append("L'engagement « %s » ne correspond pas aux capacités déclarées." % mauvais)
+    autonome = cap == ["aucune"]
+    if autonome:
+        for mauvais in ("seul-appel-claude", "services-declares"):
+            if mauvais in (propre.get("controles") or []):
+                problemes.append("L'engagement « %s » ne correspond pas à une application qui ne demande rien : engagement « aucun-appel-reseau »." % mauvais)
+    else:
+        if "aucun-appel-reseau" in (propre.get("controles") or []):
+            problemes.append("« aucun-appel-reseau » est faux pour une application qui appelle Claude ou un service : engagement « seul-appel-claude » (ou « services-declares » avec un service Google). Une application qui ne demande rien déclare la capacité « aucune ».")
+        mauvais = "seul-appel-claude" if google else "services-declares"
+        if mauvais in (propre.get("controles") or []):
+            problemes.append("L'engagement « %s » ne correspond pas aux capacités déclarées." % mauvais)
     dom, aut = propre.get("domaines_declares"), propre.get("autorisations_google")
     if google:
         if not isinstance(dom, list) or len(dom) > 10 or any(not isinstance(x, str) or not HOTE.match(x) for x in dom) or len(set(dom)) != len(dom):
