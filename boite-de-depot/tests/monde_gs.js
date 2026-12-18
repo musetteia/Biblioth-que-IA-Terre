@@ -25,7 +25,7 @@ function monde(props) {
       base64Decode: s => Array.from(Buffer.from(s, 'base64')).map(b => b > 127 ? b - 256 : b),
       formatDate: (d, tz, f) => { const x = new Date(d.getTime()); const p = n => String(n).padStart(2, '0'); const Y = x.getUTCFullYear(), M = p(x.getUTCMonth() + 1), D = p(x.getUTCDate()), H = p(x.getUTCHours());
         if (f === 'yyyyMMddHH') return `${Y}${M}${D}${H}`; if (f === 'yyyyMMdd') return `${Y}${M}${D}`; if (f.startsWith('yyyyMMdd-')) return `${Y}${M}${D}-${H}${p(x.getUTCMinutes())}${p(x.getUTCSeconds())}`; return x.toISOString(); },
-      newBlob: (c, t, n) => ({ c, t, n }) }
+      newBlob: (c, t, n) => ({ c, t, n, getDataAsString: () => (typeof c === 'string' ? c : Buffer.from(c.map(b => b & 255)).toString('utf8')) }) }
   };
   const ctx = require('vm').createContext(sandbox);
   require('vm').runInContext(src, ctx);

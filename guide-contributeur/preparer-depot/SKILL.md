@@ -76,11 +76,14 @@ Refusés :
 
 Un script ne doit ni envoyer, ni télécharger, ni lancer d'autre programme : il lit des fichiers que l'utilisateur lui donne et écrit des fichiers à côté. Vérifie aussi les chemins : pas de chemin absolu propre à une machine, pas de dossier personnel, pas de nom d'utilisateur dans les exemples ou les messages d'erreur.
 
-### D. Documents joints (Word, Excel, PowerPoint, PDF)
+### D. Documents joints (Word, Excel, PowerPoint, PDF, images PNG, fonds de carte)
 
-Acceptés : `.docx` `.xlsx` `.pptx` `.pdf` (10 fichiers, 15 Mo en tout). Refusés : anciens formats (`.doc` `.xls` `.ppt`), macros, objets incorporés ou ActiveX, liens vers d'autres fichiers, JavaScript ou lancement de programme dans un PDF, fichiers chiffrés ou protégés par mot de passe, mentions de protection, clés.
+Acceptés : `.docx` `.xlsx` `.pptx` `.pdf`, images `.png` et fonds de carte `.topojson` (10 fichiers, 15 Mo en tout). Refusés : anciens formats (`.doc` `.xls` `.ppt`), macros, objets incorporés ou ActiveX, liens vers d'autres fichiers, JavaScript ou lancement de programme dans un PDF, fichiers chiffrés ou protégés par mot de passe, mentions de protection, clés.
 - Un document qui ne contient que du texte est plus léger et plus sûr **collé dans le contenu ou en `.md`** : propose-le.
 - Les métadonnées de personnes (auteur, dernier enregistrement, commentaires, révisions) sont anonymisées par la chaîne de validation, mais les **noms ou numéros dans le texte** sont seulement signalés : toi, retire-les.
+- Une image `.png` (logo, insigne, schéma) : 1,5 Mo au maximum par image. Regarde-la : pas de visage, de nom, de capture d'écran d'un système réel ni de mention de protection. Ses métadonnées (texte, EXIF, date) sont retirées par la chaîne de validation. Les autres formats d'image (`.jpg`, `.gif`…) sont refusés en pièce jointe : convertis en `.png`.
+- Un fond de carte `.topojson` : 1 Mo au maximum, un vrai TopoJSON (type « Topology »), sans adresse de messagerie, numéro de téléphone ni clé. Comme tout le dépôt, il ne contient aucune donnée réelle : seulement de la géographie (frontières, découpages).
+- Dans le formulaire, images et fonds de carte se glissent dans le cadre « Pièces jointes », un fichier à la fois ou plusieurs ensemble ; le `.zip` d'un skill n'envoie que son `SKILL.md`.
 - Si tu ne peux pas ouvrir le document, dis-le : l'auteur doit vérifier lui-même (propriétés du fichier, commentaires, texte masqué, ancien historique).
 
 ### E. Pages HTML autonomes (petit outil)
@@ -157,4 +160,4 @@ Rends ce rapport à l'auteur, en français, sans emphase :
 
 ## Si les règles ont changé
 
-Ce guide reprend les règles de publication de la Bibliothèque IA Terre au 26 novembre 2026. Si l'auteur te fournit une version plus récente de `REGLES.md`, c'est elle qui fait foi : dis-le-lui si elle contredit ce guide. En cas de doute sur une règle, ne devine pas : signale-le.
+Ce guide reprend les règles de publication de la Bibliothèque IA Terre au 18 décembre 2026. Si l'auteur te fournit une version plus récente de `REGLES.md`, c'est elle qui fait foi : dis-le-lui si elle contredit ce guide. En cas de doute sur une règle, ne devine pas : signale-le.

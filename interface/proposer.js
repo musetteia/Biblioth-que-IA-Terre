@@ -125,11 +125,11 @@
 
   // Pièces jointes : documents Word, Excel, PowerPoint ou PDF liés au projet. Lus dans ce navigateur, contrôlés
   // une première fois ici, puis par la boîte de dépôt, par le validateur (skill) et par le robot de la bibliothèque.
-  var choixPj = el('input', { type: 'file', id: 'fichier-pj', classe: 'sr-only', tabindex: '-1', multiple: 'multiple', accept: '.docx,.xlsx,.pptx,.pdf,.html,.htm,.zip' });
+  var choixPj = el('input', { type: 'file', id: 'fichier-pj', classe: 'sr-only', tabindex: '-1', multiple: 'multiple', accept: '.docx,.xlsx,.pptx,.pdf,.html,.htm,.zip,.png,.topojson' });
   var boutonPj = el('button', { type: 'button', classe: 'bouton secondaire', id: 'choisir-pj', texte: 'Choisir des fichiers' });
   var depotPj = el('div', { classe: 'zone-depot', id: 'zone-depot-pj' }, [
     el('p', { classe: 'zone-depot-titre', texte: 'Glissez ici vos pièces jointes' }),
-    el('p', { classe: 'zone-depot-aide', texte: 'Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF ou page HTML autonome (.html). Pour une application : un seul fichier .zip (la page index.html et ses fichiers, sans adresse distante : ni CDN, ni police en ligne). 10 fichiers et 15 Mo au maximum en tout. Les macros, objets incorporés, liens vers d\'autres fichiers et mots de passe sont refusés. Une page HTML doit fonctionner hors ligne : tout appel réseau ou ressource distante est refusé, et la page n\'est publiée que dans une archive .zip. Si un document ne contient que du texte, collez plutôt ce texte dans le champ du contenu.' }),
+    el('p', { classe: 'zone-depot-aide', texte: 'Word (.docx), Excel (.xlsx), PowerPoint (.pptx), PDF, page HTML autonome (.html), image .png (1,5 Mo au maximum par image) ou fond de carte .topojson (1 Mo au maximum). Pour une application : un seul fichier .zip (la page index.html et ses fichiers, sans adresse distante : ni CDN, ni police en ligne). 10 fichiers et 15 Mo au maximum en tout. Les macros, objets incorporés, liens vers d\'autres fichiers et mots de passe sont refusés. Une page HTML doit fonctionner hors ligne : tout appel réseau ou ressource distante est refusé, et la page n\'est publiée que dans une archive .zip. Si un document ne contient que du texte, collez plutôt ce texte dans le champ du contenu.' }),
     boutonPj, choixPj
   ]);
   var retourPj = el('div', { classe: 'retour-fichier', id: 'retour-pj', role: 'status', 'aria-live': 'polite', hidden: 'hidden' });
@@ -788,7 +788,7 @@
         var texte = dec.decode(o).replace(/^\uFEFF/, '');
         var avert = autres.length
           ? 'Ce skill contient aussi ' + autres.length + ' autre' + (autres.length > 1 ? 's fichiers' : ' fichier') + ' (' + autres.slice(0, 5).join(', ') + (autres.length > 5 ? '…' : '') +
-            ') : le formulaire n\'envoie que SKILL.md. Indiquez-le dans le résumé et laissez une adresse de contact (partie 7) : la personne qui relit vous demandera le reste.'
+            ') : le formulaire n\'envoie que SKILL.md. Indiquez-le dans le résumé et laissez une adresse de contact (partie 7) : la personne qui relit vous demandera le reste. Les images .png et les fonds de carte .topojson peuvent être ajoutés vous-même dans les pièces jointes (plus bas).'
           : '';
         placer(texte, s.nom.split('/').pop() + ' (extrait de ' + f.name + ')', 'skill', avert);
       });
@@ -803,7 +803,7 @@
     if (ext === 'zip') { lireZip(f); return; }
     if (PJ_EXT.indexOf(ext) >= 0) {
       ajouterPj([f]);
-      message(['« ' + f.name + ' » est ' + (/^html?$/.test(ext) ? 'une page HTML : elle a été ajoutée aux pièces jointes (plus bas), publiée seulement dans une archive .zip' : 'un document : il a été ajouté aux pièces jointes (plus bas)') + '. Pour le contenu du projet, collez le texte ou glissez un fichier .md, .txt, .py ou SKILL.md.'], 'attention');
+      message(['« ' + f.name + ' » est ' + (/^html?$/.test(ext) ? 'une page HTML : elle a été ajoutée aux pièces jointes (plus bas), publiée seulement dans une archive .zip' : ext === 'png' ? 'une image : elle a été ajoutée aux pièces jointes (plus bas)' : ext === 'topojson' ? 'un fond de carte : il a été ajouté aux pièces jointes (plus bas)' : 'un document : il a été ajouté aux pièces jointes (plus bas)') + '. Pour le contenu du projet, collez le texte ou glissez un fichier .md, .txt, .py ou SKILL.md.'], 'attention');
       return;
     }
     if (EXT_TEXTE.indexOf(ext) < 0 && !/^text\//.test(f.type || '')) {
@@ -848,7 +848,9 @@
 
 
   // ---- pièces jointes ----------------------------------------------------------------
-  var PJ_EXT = ['docx', 'xlsx', 'pptx', 'pdf', 'html', 'htm', 'zip'];   // .zip : seulement pour une application
+  var PJ_EXT = ['docx', 'xlsx', 'pptx', 'pdf', 'html', 'htm', 'zip', 'png', 'topojson'];   // .zip : seulement pour une application
+  var PJ_MAX_PNG = 1500000, PJ_MAX_CARTE = 1000000;   // mêmes limites que le skill de validation (analyse_pj.py)
+  var PNG_SIGNATURE = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
   var PJ_ANCIENS = { doc: 'Word', xls: 'Excel', ppt: 'PowerPoint', dot: 'Word', xlt: 'Excel', pps: 'PowerPoint' };
   var PJ_MACROS = ['docm', 'xlsm', 'pptm', 'dotm', 'xltm', 'potm', 'ppsm', 'xlam', 'ppam', 'sldm'];
   var PJ_MAX_TOTAL = 15 * 1024 * 1024, PJ_MAX_NB = 10;
@@ -898,12 +900,25 @@
     return null;
   }
 
+  function controlePng(o) {
+    if (o.length > PJ_MAX_PNG) { return 'image trop lourde (' + mo(o.length) + ', 1,5 Mo au maximum par image).'; }
+    for (var i = 0; i < PNG_SIGNATURE.length; i++) { if (o[i] !== PNG_SIGNATURE[i]) { return 'ce n\'est pas une vraie image PNG.'; } }
+    return null;   // la structure de l'image est vérifiée et ses métadonnées retirées par le validateur
+  }
+  function controleCarte(o) {
+    if (o.length > PJ_MAX_CARTE) { return 'fond de carte trop lourd (' + mo(o.length) + ', 1 Mo au maximum).'; }
+    var d;
+    try { d = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(o)); } catch (e) { return 'fond de carte illisible (fichier JSON en UTF-8 attendu).'; }
+    if (!d || typeof d !== 'object' || Array.isArray(d) || d.type !== 'Topology' || !('arcs' in d) || !('objects' in d)) { return 'ce n\'est pas un fond de carte TopoJSON (type « Topology » attendu).'; }
+    return null;
+  }
+
   // Premier contrôle, dans le navigateur : rapide, pour éviter d'attendre un refus. Le vrai contrôle est fait à la réception et à la validation.
   function controlePj(nom, tampon) {
     var ext = extension(nom), o = new Uint8Array(tampon);
     if (PJ_ANCIENS[ext]) { return 'ancien format ' + PJ_ANCIENS[ext] + ' : il ne peut pas être contrôlé. Ouvrez-le, puis « Enregistrer sous » au format ' + { Word: '.docx', Excel: '.xlsx', PowerPoint: '.pptx' }[PJ_ANCIENS[ext]] + '.'; }
     if (PJ_MACROS.indexOf(ext) >= 0) { return 'format à macros : refusé. Enregistrez-le sans macros.'; }
-    if (PJ_EXT.indexOf(ext) < 0) { return 'type non accepté (.' + (ext || '?') + '). Acceptés : .docx, .xlsx, .pptx, .pdf, .html.'; }
+    if (PJ_EXT.indexOf(ext) < 0) { return 'type non accepté (.' + (ext || '?') + '). Acceptés : .docx, .xlsx, .pptx, .pdf, .html, .png, .topojson.'; }
     if (!o.length) { return 'fichier vide.'; }
     if (ext === 'zip') {
       if (typeChoisi() !== 'application') { return 'une archive .zip n\'est acceptée que pour le type « Application ». Choisissez ce type, ou déposez le fichier lui-même.'; }
@@ -912,6 +927,8 @@
     }
     if (typeChoisi() === 'application') { return 'une application se dépose dans un seul fichier .zip.'; }
     if (ext === 'html' || ext === 'htm') { return controleHtml(o); }
+    if (ext === 'png') { return controlePng(o); }
+    if (ext === 'topojson') { return controleCarte(o); }
     var brut = new TextDecoder('latin1').decode(o);
     if (ext === 'pdf') {
       if (brut.slice(0, 1024).indexOf('%PDF-') < 0) { return 'ce n\'est pas un vrai PDF.'; }

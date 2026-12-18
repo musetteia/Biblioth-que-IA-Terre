@@ -176,7 +176,9 @@ var MAX_OCTETS_SANS_PJ = 1100000;            // longueur du texte du dépôt une
 var MAX_OCTETS_DEPOT = 22 * 1024 * 1024;     // 15 Mo de pièces jointes, encodées en base64, plus le texte
 var MAX_PJ_OCTETS = 15 * 1024 * 1024;
 var MAX_PJ_NOMBRE = 10;
-var EXT_PJ = { docx: 'PK', xlsx: 'PK', pptx: 'PK', pdf: '%PDF', html: '<', htm: '<', zip: 'PK' };   // zip : uniquement pour une application (archive contrôlée à fond par le skill)   // html : page autonome, contrôlée à fond par le skill de validation
+var MAX_PNG_OCTETS = 1500000;                // par image, comme le skill de validation
+var MAX_CARTE_OCTETS = 1000000;              // par fond de carte .topojson, comme le skill de validation
+var EXT_PJ = { docx: 'PK', xlsx: 'PK', pptx: 'PK', pdf: '%PDF', html: '<', htm: '<', zip: 'PK', png: '\x89PNG\r\n\x1a\n', topojson: '{' };   // zip : uniquement pour une application (archive contrôlée à fond par le skill)   // html : page autonome, contrôlée à fond par le skill de validation
 var MAX_PAR_HEURE = 30;       // dépôts acceptés par heure, tous émetteurs confondus
 var MAX_DEPOTS_PAR_ADRESSE_JOUR = 6;
 var MAX_CODES_PAR_ADRESSE_HEURE = 3;
@@ -410,9 +412,9 @@ function controlerPj_(liste, type) {
     if (!x || typeof x.nom !== 'string' || typeof x.contenu_b64 !== 'string' || typeof x.sha256 !== 'string') {
       return { ok: false, erreur: 'Pièce jointe ' + (i + 1) + ' invalide.' };
     }
-    var m = /\.([A-Za-z0-9]{2,5})$/.exec(x.nom);
+    var m = /\.([A-Za-z0-9]{2,8})$/.exec(x.nom);
     var ext = m ? m[1].toLowerCase() : '';
-    if (!EXT_PJ.hasOwnProperty(ext)) { return { ok: false, erreur: 'Type de pièce jointe non accepté : ' + x.nom.slice(0, 60) + ' (acceptés : .docx .xlsx .pptx .pdf .html).' }; }
+    if (!EXT_PJ.hasOwnProperty(ext)) { return { ok: false, erreur: 'Type de pièce jointe non accepté : ' + x.nom.slice(0, 60) + ' (acceptés : .docx .xlsx .pptx .pdf .html .png .topojson).' }; }
     if (ext === 'zip' && !application) { return { ok: false, erreur: 'Une archive .zip n\'est acceptée que pour le type « Application » : ' + x.nom.slice(0, 60) }; }
     if (application && ext !== 'zip') { return { ok: false, erreur: 'Une application se dépose dans un seul fichier .zip : ' + x.nom.slice(0, 60) }; }
     if (!/^[A-Za-z0-9+\/]*={0,2}$/.test(x.contenu_b64) || x.contenu_b64.length % 4 !== 0) { return { ok: false, erreur: 'Pièce jointe illisible : ' + x.nom.slice(0, 60) }; }
@@ -420,7 +422,15 @@ function controlerPj_(liste, type) {
     total += octets.length;
     if (total > MAX_PJ_OCTETS) { return { ok: false, erreur: 'Pièces jointes trop lourdes (maximum 15 Mo au total).' }; }
     var debut = octets.slice(0, 8).map(function (b) { return String.fromCharCode(b < 0 ? b + 256 : b); }).join('');
-    if (ext === 'html' || ext === 'htm') {
+    if (ext === 'png' && octets.length > MAX_PNG_OCTETS) { return { ok: false, erreur: 'Image trop lourde (maximum 1,5 Mo par image) : ' + x.nom.slice(0, 60) }; }
+    if (ext === 'topojson') {
+      if (octets.length > MAX_CARTE_OCTETS) { return { ok: false, erreur: 'Fond de carte trop lourd (maximum 1 Mo) : ' + x.nom.slice(0, 60) }; }
+      var carte = null;
+      try { carte = JSON.parse(Utilities.newBlob(octets).getDataAsString('UTF-8')); } catch (e) { carte = null; }
+      if (!carte || typeof carte !== 'object' || Array.isArray(carte) || carte.type !== 'Topology' || !carte.hasOwnProperty('arcs') || !carte.hasOwnProperty('objects')) {
+        return { ok: false, erreur: 'Le contenu de « ' + x.nom.slice(0, 60) + ' » n\'est pas un fond de carte TopoJSON.' };
+      }
+    } else if (ext === 'html' || ext === 'htm') {
       var tete = octets.slice(0, 1024).map(function (b) { return String.fromCharCode(b < 0 ? b + 256 : b); }).join('');
       if (tete.indexOf('\u0000') >= 0 || !/<\s*(?:!doctype\s+html|html\b)/i.test(tete)) {
         return { ok: false, erreur: 'Le contenu de « ' + x.nom.slice(0, 60) + ' » n\'est pas une page HTML.' };
